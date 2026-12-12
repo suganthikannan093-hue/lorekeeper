@@ -10,7 +10,7 @@ LoreKeeper helps fiction authors, tabletop RPG Dungeon Masters, and indie game w
 
 - **Zero-Friction Judge Playground (`/demo`):** Explore *The Shattered Reach* (3 factions, 8 characters, 5 locations, 6 canon events) with no signup required. Click **Inject Contradiction**, run the **Hybrid Canon Linter**, apply a **1-click fix**, and verify zero open contradictions.
 - **Hybrid SQL + Amazon Bedrock Canon Linter (`/api/canon-check`):**
-  - **Layer 1 — Deterministic PostgreSQL 17 RPC (`public.check_deterministic_canon`):** Runs fast, \$0 relational SQL joins directly inside Postgres to catch hard lifespan (`event.year > character.death_year`), pre-birth, and destroyed-location conflicts.
+  - **Layer 1 — Deterministic PostgreSQL 17 RPC (`public.check_deterministic_canon`):** Runs fast, `$0` relational SQL joins directly inside Postgres to catch hard lifespan (`event.year > character.death_year`), pre-birth, and destroyed-location conflicts.
   - **Layer 2 — Amazon Bedrock Converse Tool Calling (`toolConfig`):** Enforces a strict JSON schema (`report_canon_contradictions`) so Bedrock reliably detects nuanced narrative contradictions (sworn pacifist vows, deep rivalries, allegiance clashes) with zero fragile markdown parsing.
 - **Private Drafts → Public SSR Wiki via Native PostgreSQL RLS (`/world/[slug]`):**
   - Unpublished drafts (`is_published = false`) and continuity findings (`canon_checks`) stay strictly private to the creator via `(select auth.uid()) = owner_id`.
@@ -36,6 +36,7 @@ Next.js App Router (Amplify Gen 3 Hosting)
 1. `*_create_lorekeeper_core_schema.sql` — 8 normalized tables (`worlds`, `factions`, `locations`, `characters`, `events`, `event_participants`, `character_relationships`, `canon_checks`) + `SECURITY INVOKER` SQL Canon RPC.
 2. `*_add_lorekeeper_rls_policies_and_grants.sql` — Strict PostgreSQL RLS policies and explicit `anon` / `authenticated` role grants.
 3. `*_seed_shattered_reach_demo_world.sql` — Seed data for *The Shattered Reach* demo universe.
+4. `*_tighten_child_table_rls_world_published.sql` — Hardens child-table `SELECT` policies so child rows marked `is_published = true` remain private whenever their parent world is unpublished.
 
 ---
 
