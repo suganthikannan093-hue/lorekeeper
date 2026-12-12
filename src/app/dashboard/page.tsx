@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BookOpen,
   Compass,
+  Copy,
   Eye,
   EyeOff,
   Loader2,
@@ -14,7 +16,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getBrowserBackend, isBackendConfigured } from "@/lib/amplify";
+import { DEMO_WORLD_ID } from "@/lib/demo-scenarios";
 import type { World } from "@/lib/types";
+import { fetchWorldBundleById } from "@/lib/world-data";
 
 interface SessionUser {
   id: string;
@@ -35,6 +39,7 @@ function slugify(input: string): string {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [worlds, setWorlds] = useState<World[]>([]);
@@ -50,6 +55,7 @@ export default function DashboardPage() {
   const [newTagline, setNewTagline] = useState("");
   const [newEra, setNewEra] = useState("Year");
   const [creatingWorld, setCreatingWorld] = useState(false);
+  const [cloningTemplate, setCloningTemplate] = useState(false);
 
   const fetchSessionAndWorlds = useCallback(async () => {
     const backend = getBrowserBackend();
@@ -185,6 +191,163 @@ export default function DashboardPage() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setCreatingWorld(false);
+    }
+  }
+
+  async function handleCloneStarterWorld() {
+    if (!user) return;
+    setCloningTemplate(true);
+    setError(null);
+    try {
+      const backend = getBrowserBackend();
+      const template = await fetchWorldBundleById(backend, DEMO_WORLD_ID);
+      if (!template) {
+        throw new Error("Could not load starter template world.");
+      }
+
+      const { data: newWorld, error: worldErr } = await backend
+        .from("worlds")
+        .insert({
+          name: `${template.world.name} (My Copy)`,
+          slug: slugify(`${template.world.name}-copy`),
+          tagline: template.world.tagline,
+          summary: template.world.summary,
+          era_label: template.world.era_label,
+          is_published: false,
+          is_demo: false,
+        })
+        .select()
+        .single();
+
+      if (worldErr || !newWorld) {
+        throw new Error(worldErr?.message || "Failed to clone starter world");
+      }
+
+      const factionIdMap = new Map<string, string>();
+      for (const f of template.factions) {
+        const { data: nf } = await backend
+          .from("factions")
+          .insert({
+            world_id: newWorld.id,
+            name: f.name,
+            motto: f.motto,
+            alignment: f.alignment,
+            color: f.color,
+            founded_year: f.founded_year,
+            dissolved_year: f.dissolved_year,
+            description: f.description,
+            is_published: true,
+          })
+          .select("id")
+          .single();
+        if (nf?.id) factionIdMap.set(f.id, nf.id);
+      }
+
+      const locationIdMap = new Map<string, string>();
+      for (const l of template.locations) {
+        const { data: nl } = await backend
+          .from("locations")
+          .insert({
+            world_id: newWorld.id,
+            controlling_faction_id: l.controlling_faction_id
+              ? factionIdMap.get(l.controlling_faction_id) ?? null
+              : null,
+            name: l.name,
+            region: l.region,
+            status: l.status,
+            destroyed_year: l.destroyed_year,
+            description: l.description,
+            is_published: true,
+          })
+          .select("id")
+          .single();
+        if (nl?.id) locationIdMap.set(l.id, nl.id);
+      }
+
+      const charIdMap = new Map<string, string>();
+      for (const c of template.characters) {
+        const { data: nc } = await backend
+          .from("characters")
+          .insert({
+            world_id: newWorld.id,
+            faction_id: c.faction_id ? factionIdMap.get(c.faction_id) ?? null : null,
+            name: c.name,
+            title: c.title,
+            status: c.status,
+            birth_year: c.birth_year,
+            death_year: c.death_year,
+            traits: c.traits,
+            bio: c.bio,
+            is_published: true,
+          })
+          .select("id")
+          .single();
+        if (nc?.id) charIdMap.set(c.id, nc.id);
+      }
+
+      const relRows = template.relationships
+        .map((r) => {
+          const src = charIdMap.get(r.source_character_id);
+          const dst = charIdMap.get(r.target_character_id);
+          if (!src || !dst) return null;
+          return {
+            world_id: newWorld.id,
+            source_character_id: src,
+            target_character_id: dst,
+            relation_type: r.relation_type,
+            notes: r.notes,
+            is_published: true,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+
+      if (relRows.length > 0) {
+        await backend.from("character_relationships").insert(relRows);
+      }
+
+      // Clone only published canon events so the cloned studio starts clean
+      const publishedEvents = template.events.filter((e) => e.is_published);
+      for (const ev of publishedEvents) {
+        const { data: nev } = await backend
+          .from("events")
+          .insert({
+            world_id: newWorld.id,
+            location_id: ev.location_id ? locationIdMap.get(ev.location_id) ?? null : null,
+            title: ev.title,
+            year: ev.year,
+            category: ev.category,
+            summary: ev.summary,
+            is_flashback: ev.is_flashback,
+            is_published: true,
+          })
+          .select("id")
+          .single();
+
+        if (nev?.id) {
+          const evParts = template.participants
+            .filter((p) => p.event_id === ev.id)
+            .map((p) => {
+              const cid = charIdMap.get(p.character_id);
+              if (!cid) return null;
+              return {
+                world_id: newWorld.id,
+                event_id: nev.id,
+                character_id: cid,
+                role: p.role,
+              };
+            })
+            .filter((row): row is NonNullable<typeof row> => row !== null);
+          if (evParts.length > 0) {
+            await backend.from("event_participants").insert(evParts);
+          }
+        }
+      }
+
+      router.push(`/worlds/${newWorld.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCloningTemplate(false);
     }
   }
 
@@ -340,7 +503,20 @@ export default function DashboardPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCloneStarterWorld}
+            disabled={cloningTemplate}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 transition cursor-pointer"
+          >
+            {cloningTemplate ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            Clone Starter Universe
+          </button>
           <Link
             href="/demo"
             className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
@@ -423,9 +599,26 @@ export default function DashboardPage() {
 
       {/* World List */}
       {worlds.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 p-10 text-center text-sm text-zinc-400">
-          You haven&apos;t created a personal world yet. Create one above to test private
-          RLS drafting and public SSR wiki publishing!
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 p-10 text-center space-y-4">
+          <p className="text-sm text-zinc-400">
+            You haven&apos;t created a personal world yet. Start blank above, or clone the
+            pre-seeded <strong className="text-zinc-200">The Shattered Reach</strong> universe
+            (3 factions, 5 locations, 8 characters, 7 relationships, 6 events) into your own
+            private RLS-protected studio!
+          </p>
+          <button
+            type="button"
+            onClick={handleCloneStarterWorld}
+            disabled={cloningTemplate}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-4 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50 transition cursor-pointer"
+          >
+            {cloningTemplate ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            Clone &ldquo;The Shattered Reach&rdquo; into My Private Studio
+          </button>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

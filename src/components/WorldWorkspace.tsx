@@ -78,6 +78,10 @@ export function WorldWorkspace({
   const [draftFlashback, setDraftFlashback] = useState(false);
   const [draftPublished, setDraftPublished] = useState(false);
   const [draftParticipants, setDraftParticipants] = useState<string[]>([]);
+  const [proseText, setProseText] = useState("");
+
+  const SAMPLE_PROSE =
+    "In Year 406, Lord Varyn Solis raised a silver chalice inside the intact marble halls of the Citadel of Khazara, warmly toasting General Kaelen Thorne's victory while Elder Mira Oakhaven directed Verdant Veil siege cannons to shell the ridge.";
 
   const factionById = useMemo(
     () => new Map(bundle.factions.map((f) => [f.id, f])),
@@ -279,6 +283,49 @@ export function WorldWorkspace({
     }
   }
 
+  async function handleProseLint(e: React.FormEvent) {
+    e.preventDefault();
+    if (proseText.trim().length < 15) {
+      showToast("error", "Paste at least a sentence (15+ characters) of story prose.");
+      return;
+    }
+
+    setBusyAction("prose-lint");
+    setToast(null);
+    try {
+      const res = await fetch("/api/prose-lint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          worldId: bundle.world.id,
+          prose: proseText.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to extract & lint scene");
+      if (data.bundle) setBundle(data.bundle);
+      if (data.result) setLastRun(data.result);
+      setProseText("");
+      setActiveTab("linter");
+
+      const total = data.result?.findings?.length ?? 0;
+      const ext = data.extracted;
+      const locBit = ext?.locationName ? ` @ ${ext.locationName}` : "";
+      const charBit =
+        ext?.participantNames?.length > 0
+          ? ` (${ext.participantNames.join(", ")})`
+          : "";
+      showToast(
+        total > 0 ? "info" : "success",
+        `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} (${data.result.sqlCount} SQL + ${data.result.bedrockCount} Bedrock).`
+      );
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   function toggleParticipant(id: string) {
     setDraftParticipants((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -290,7 +337,7 @@ export function WorldWorkspace({
     { id: "timeline", label: "Timeline", count: bundle.events.length },
     { id: "graph", label: "Relationship Graph", count: bundle.relationships.length },
     { id: "codex", label: "Codex", count: bundle.characters.length },
-    { id: "draft", label: "Draft Event" },
+    { id: "draft", label: "Prose & Draft" },
   ];
 
   return (
@@ -811,6 +858,9 @@ export function WorldWorkspace({
           factions={bundle.factions}
           relationships={bundle.relationships}
           eraLabel={bundle.world.era_label}
+          openChecks={openChecks}
+          participants={bundle.participants}
+          onInspectConflicts={() => setActiveTab("linter")}
         />
       )}
 
@@ -942,164 +992,232 @@ export function WorldWorkspace({
         </div>
       )}
 
-      {/* TAB 5: DRAFT NEW EVENT */}
+      {/* TAB 5: PROSE SCENE LINTER & STRUCTURED DRAFT */}
       {activeTab === "draft" && (
-        <form
-          onSubmit={handleDraftSubmit}
-          className="max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 space-y-5"
-        >
-          <div>
-            <h2 className="font-serif text-2xl font-semibold text-zinc-100">
-              Draft a New Lore Event
-            </h2>
-            <p className="mt-1 text-xs text-zinc-400">
-              Test the Hybrid Canon Linter with your own scenario—try scheduling a deceased
-              character after their death year, or writing a pacifist leading a siege.
-            </p>
-          </div>
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          {/* Prose-to-PostgreSQL Scene Extractor & Linter */}
+          <form
+            onSubmit={handleProseLint}
+            className="rounded-2xl border border-amber-500/30 bg-gradient-to-b from-amber-500/10 via-zinc-900/70 to-zinc-900/50 p-6 space-y-5"
+          >
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                <Sparkles className="h-3 w-3" />
+                Prose → PostgreSQL → Hybrid Linter
+              </div>
+              <h2 className="mt-2 font-serif text-2xl font-semibold text-zinc-100">
+                Lint a Story Scene (Paste Prose)
+              </h2>
+              <p className="mt-1 text-xs text-zinc-400">
+                Write naturally like a novelist. LoreKeeper extracts the year, location, and
+                canonical characters into a private PostgreSQL draft and immediately runs the
+                Hybrid SQL + Bedrock Canon Check.
+              </p>
+            </div>
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_130px]">
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Event Title
-              </label>
-              <input
-                type="text"
-                required
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder="e.g., Ambush at Solis Gate"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Year ({bundle.world.era_label})
-              </label>
-              <input
-                type="number"
-                required
-                value={draftYear}
-                onChange={(e) => setDraftYear(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Location
-              </label>
-              <select
-                value={draftLocationId}
-                onChange={(e) => setDraftLocationId(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="">No specific location</option>
-                {bundle.locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                    {l.destroyed_year ? ` (Ruined ${l.destroyed_year})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                Category
-              </label>
-              <select
-                value={draftCategory}
-                onChange={(e) => setDraftCategory(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="Battle">Battle</option>
-                <option value="Diplomatic">Diplomatic</option>
-                <option value="Political">Political</option>
-                <option value="Cultural">Cultural</option>
-                <option value="Industrial">Industrial</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Participants
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {bundle.characters.map((c) => {
-                const selected = draftParticipants.includes(c.id);
-                return (
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-300">
+                  Chapter / Scene Passage
+                </label>
+                {mode === "demo" && (
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => toggleParticipant(c.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs transition cursor-pointer ${
-                      selected
-                        ? "border-amber-500 bg-amber-500/20 text-amber-200"
-                        : "border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
-                    }`}
+                    onClick={() => setProseText(SAMPLE_PROSE)}
+                    className="text-[11px] font-mono text-amber-300 hover:underline cursor-pointer"
                   >
-                    {c.name}
-                    {c.death_year ? ` (✝${c.death_year})` : ""}
+                    Load Triple-Contradiction Sample
                   </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-              Narrative Summary
-            </label>
-            <textarea
-              required
-              rows={4}
-              value={draftSummary}
-              onChange={(e) => setDraftSummary(e.target.value)}
-              placeholder="Describe what happens in this scene..."
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-300">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draftFlashback}
-                onChange={(e) => setDraftFlashback(e.target.checked)}
-                className="rounded border-zinc-700 bg-zinc-950"
+                )}
+              </div>
+              <textarea
+                required
+                rows={7}
+                value={proseText}
+                onChange={(e) => setProseText(e.target.value)}
+                placeholder={`e.g., "In ${bundle.world.era_label} 406, Lord Varyn Solis raised a silver chalice inside the intact marble halls of the Citadel of Khazara..."`}
+                className="w-full rounded-xl border border-zinc-700 bg-zinc-950/90 px-3.5 py-3 text-sm leading-relaxed text-zinc-100 focus:border-amber-500 focus:outline-none"
               />
-              Mark as Flashback (exempts lifespan check)
-            </label>
+            </div>
 
-            {mode === "creator" && (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-[11px] text-zinc-400 space-y-1">
+              <div className="font-mono text-zinc-300">What happens in 1 click:</div>
+              <div>1. Extracts year, location &amp; character UUIDs (Bedrock Tool Calling + deterministic fallback)</div>
+              <div>2. Saves as a private draft (<code className="text-purple-300">is_published = false</code>, hidden on Public Wiki via RLS)</div>
+              <div>3. Runs Layer 1 SQL RPC + Layer 2 Bedrock Linter and flags conflicts on the Graph</div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busyAction !== null}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
+            >
+              {busyAction === "prose-lint" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <SearchCheck className="h-4 w-4" />
+              )}
+              Extract Entities &amp; Run Hybrid Canon Check
+            </button>
+          </form>
+
+          {/* Structured Manual Event Form */}
+          <form
+            onSubmit={handleDraftSubmit}
+            className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 space-y-5"
+          >
+            <div>
+              <h2 className="font-serif text-2xl font-semibold text-zinc-100">
+                Structured Lore Event Form
+              </h2>
+              <p className="mt-1 text-xs text-zinc-400">
+                Or manually specify exact relational fields, flashback flags, and participants.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-[1fr_130px]">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Event Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="e.g., Ambush at Solis Gate"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Year ({bundle.world.era_label})
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={draftYear}
+                  onChange={(e) => setDraftYear(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Location
+                </label>
+                <select
+                  value={draftLocationId}
+                  onChange={(e) => setDraftLocationId(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="">No specific location</option>
+                  {bundle.locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                      {l.destroyed_year ? ` (Ruined ${l.destroyed_year})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  Category
+                </label>
+                <select
+                  value={draftCategory}
+                  onChange={(e) => setDraftCategory(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                >
+                  <option value="Battle">Battle</option>
+                  <option value="Diplomatic">Diplomatic</option>
+                  <option value="Political">Political</option>
+                  <option value="Cultural">Cultural</option>
+                  <option value="Industrial">Industrial</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Participants
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {bundle.characters.map((c) => {
+                  const selected = draftParticipants.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleParticipant(c.id)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs transition cursor-pointer ${
+                        selected
+                          ? "border-amber-500 bg-amber-500/20 text-amber-200"
+                          : "border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {c.name}
+                      {c.death_year ? ` (✝${c.death_year})` : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Narrative Summary
+              </label>
+              <textarea
+                required
+                rows={4}
+                value={draftSummary}
+                onChange={(e) => setDraftSummary(e.target.value)}
+                placeholder="Describe what happens in this scene..."
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 text-xs text-zinc-300">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={draftPublished}
-                  onChange={(e) => setDraftPublished(e.target.checked)}
+                  checked={draftFlashback}
+                  onChange={(e) => setDraftFlashback(e.target.checked)}
                   className="rounded border-zinc-700 bg-zinc-950"
                 />
-                Publish immediately to Public Wiki (RLS)
+                Mark as Flashback (exempts lifespan check)
               </label>
-            )}
-          </div>
 
-          <button
-            type="submit"
-            disabled={busyAction !== null}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
-          >
-            {busyAction === "draft-submit" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
-            Save Draft Event to PostgreSQL
-          </button>
-        </form>
+              {mode === "creator" && (
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draftPublished}
+                    onChange={(e) => setDraftPublished(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-950"
+                  />
+                  Publish immediately to Public Wiki (RLS)
+                </label>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={busyAction !== null}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
+            >
+              {busyAction === "draft-submit" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Save Draft Event to PostgreSQL
+            </button>
+          </form>
+        </div>
       )}
     </div>
   );
