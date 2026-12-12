@@ -1,8 +1,8 @@
 # Building LoreKeeper: A Relational Worldbuilding CRM & Hybrid AI Canon Linter on AWS Amplify Gen 3
 
 **Category:** `#personal-expression`  
-**Live Demo (Zero Login Required):** `https://<YOUR-PRODUCTION-URL>/demo`  
-**Public SSR Wiki Example:** `https://<YOUR-PRODUCTION-URL>/world/shattered-reach`  
+**Live Demo (Zero Login Required):** https://lorekeeper-un9njv.amplify.app/demo  
+**Public SSR Wiki Example:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach  
 **GitHub Repository:** `https://github.com/<YOUR-USERNAME>/lorekeeper`
 
 ---

@@ -2,6 +2,9 @@
 
 **Built for the AWS Amplify Your Ideas Hackathon (`#personal-expression`)**
 
+- **Live Demo (No Login Required):** https://lorekeeper-un9njv.amplify.app/demo
+- **Public SSR Wiki Example:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
+
 LoreKeeper helps fiction authors, tabletop RPG Dungeon Masters, and indie game writers keep sprawling fictional universes consistent. Built natively on **AWS Amplify Gen 3** (Serverless PostgreSQL 17, PostgREST Data API, Row-Level Security, Managed Better Auth) and **Amazon Bedrock Converse API (Tool Calling)**.
 
 ---

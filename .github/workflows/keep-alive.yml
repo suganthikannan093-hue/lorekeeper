@@ -12,11 +12,7 @@ jobs:
     steps:
       - name: Ping /api/health
         env:
-          APP_URL: ${{ vars.LOREKEEPER_PUBLIC_URL }}
+          APP_URL: ${{ vars.LOREKEEPER_PUBLIC_URL || 'https://lorekeeper-un9njv.amplify.app' }}
         run: |
-          if [ -z "$APP_URL" ]; then
-            echo "Set repository variable LOREKEEPER_PUBLIC_URL to enable keep-alive pings."
-            exit 0
-          fi
           curl --fail --silent --show-error "${APP_URL%/}/api/health"
           echo ""
