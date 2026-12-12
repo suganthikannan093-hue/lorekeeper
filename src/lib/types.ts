@@ -1,0 +1,150 @@
+export interface World {
+  id: string;
+  owner_id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  summary: string;
+  era_label: string;
+  is_published: boolean;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Faction {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  name: string;
+  motto: string;
+  alignment: string;
+  color: string;
+  founded_year: number | null;
+  dissolved_year: number | null;
+  description: string;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface Location {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  controlling_faction_id: string | null;
+  name: string;
+  region: string;
+  status: string;
+  destroyed_year: number | null;
+  description: string;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface Character {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  faction_id: string | null;
+  name: string;
+  title: string;
+  status: string;
+  birth_year: number | null;
+  death_year: number | null;
+  traits: string;
+  bio: string;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface LoreEvent {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  location_id: string | null;
+  title: string;
+  year: number;
+  category: string;
+  summary: string;
+  is_flashback: boolean;
+  is_published: boolean;
+  created_at: string;
+}
+
+export interface EventParticipant {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  event_id: string;
+  character_id: string;
+  role: string;
+  created_at: string;
+}
+
+export interface CharacterRelationship {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  source_character_id: string;
+  target_character_id: string;
+  relation_type: string;
+  notes: string;
+  is_published: boolean;
+  created_at: string;
+}
+
+export type CanonCheckSource = "sql_deterministic" | "bedrock_llm";
+export type CanonCheckSeverity = "critical" | "warning" | "info";
+export type CanonCheckStatus = "open" | "resolved" | "dismissed";
+
+export interface SuggestedFixPayload {
+  event_id?: string;
+  new_year?: number;
+  is_flashback?: boolean;
+  alt_mark_flashback?: boolean;
+  remove_character_id?: string;
+  note?: string;
+}
+
+export interface CanonCheck {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  event_id: string | null;
+  character_id: string | null;
+  source: CanonCheckSource;
+  severity: CanonCheckSeverity;
+  contradiction_type: string;
+  title: string;
+  explanation: string;
+  evidence: string;
+  suggested_fix_action: string;
+  suggested_fix_label: string;
+  suggested_fix_payload: SuggestedFixPayload;
+  status: CanonCheckStatus;
+  model_id: string;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface WorldBundle {
+  world: World;
+  factions: Faction[];
+  locations: Location[];
+  characters: Character[];
+  events: LoreEvent[];
+  participants: EventParticipant[];
+  relationships: CharacterRelationship[];
+  canonChecks: CanonCheck[];
+}
+
+export interface CanonLinterRunResult {
+  worldId: string;
+  findings: CanonCheck[];
+  sqlCount: number;
+  bedrockCount: number;
+  bedrockStatus: "ok" | "skipped_unconfigured" | "fallback_error";
+  bedrockMessage?: string;
+  modelUsed: string;
+  durationMs: number;
+}

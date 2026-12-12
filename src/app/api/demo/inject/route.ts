@@ -1,0 +1,98 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { createServiceServerClient } from "@/lib/amplify-server";
+import {
+  DEMO_OWNER_ID,
+  DEMO_SCENARIOS,
+  DEMO_WORLD_ID,
+} from "@/lib/demo-scenarios";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { fetchWorldBundleById } from "@/lib/world-data";
+
+const InjectSchema = z.object({
+  scenario: z
+    .enum(["ashfield_paradox", "khazara_banquet"])
+    .default("ashfield_paradox"),
+});
+
+export async function POST(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const rl = checkRateLimit(`demo-inject:${ip}`, 30, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Rate limit reached. Try again in ${rl.retryAfterSeconds}s.` },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const raw = await req.json().catch(() => ({}));
+    const parsed = InjectSchema.safeParse(raw);
+    const scenarioKey = parsed.success ? parsed.data.scenario : "ashfield_paradox";
+    const scenario = DEMO_SCENARIOS[scenarioKey];
+
+    const admin = createServiceServerClient();
+
+    // Prevent duplicating the same scenario if already injected
+    const { data: existing } = await admin
+      .from("events")
+      .select("id")
+      .eq("world_id", DEMO_WORLD_ID)
+      .eq("title", scenario.event.title)
+      .maybeSingle();
+
+    if (existing) {
+      const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID);
+      return NextResponse.json({
+        alreadyInjected: true,
+        scenario: scenarioKey,
+        eventId: existing.id,
+        bundle,
+      });
+    }
+
+    const { data: newEvent, error: eventErr } = await admin
+      .from("events")
+      .insert({
+        world_id: DEMO_WORLD_ID,
+        owner_id: DEMO_OWNER_ID,
+        ...scenario.event,
+      })
+      .select()
+      .single();
+
+    if (eventErr || !newEvent) {
+      throw new Error(eventErr?.message ?? "Failed to inject scenario event");
+    }
+
+    const { error: partErr } = await admin.from("event_participants").insert(
+      scenario.participants.map((p) => ({
+        world_id: DEMO_WORLD_ID,
+        owner_id: DEMO_OWNER_ID,
+        event_id: newEvent.id,
+        character_id: p.character_id,
+        role: p.role,
+      }))
+    );
+
+    if (partErr) {
+      throw new Error(`Failed to insert participants: ${partErr.message}`);
+    }
+
+    const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID);
+    return NextResponse.json(
+      {
+        alreadyInjected: false,
+        scenario: scenarioKey,
+        eventId: newEvent.id,
+        bundle,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      { status: 500 }
+    );
+  }
+}

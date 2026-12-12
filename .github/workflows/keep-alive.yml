@@ -1,0 +1,22 @@
+name: Keep Amplify Free-Tier Backend Warm
+
+on:
+  schedule:
+    # Ping every 3 days to prevent Amplify Gen 3 free-tier 7-day inactivity pause
+    - cron: "0 12 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        env:
+          APP_URL: ${{ vars.LOREKEEPER_PUBLIC_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "Set repository variable LOREKEEPER_PUBLIC_URL to enable keep-alive pings."
+            exit 0
+          fi
+          curl --fail --silent --show-error "${APP_URL%/}/api/health"
+          echo ""
