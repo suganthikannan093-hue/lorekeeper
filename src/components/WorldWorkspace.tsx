@@ -59,12 +59,15 @@ import { WorldImportModal } from "./WorldImportModal";
 
 type TabId = "linter" | "timeline" | "graph" | "codex" | "draft";
 
+// sessionStorage (not localStorage): a judge revisiting /demo in a new tab or a later
+// browser session starts on spotless seeded canon, while refreshes in the same tab
+// keep the isolated sandbox session intact.
 const DEMO_SESSION_STORAGE_KEY = "lorekeeper_demo_session_id";
 
 function getOrCreateDemoSessionId(): string {
   if (typeof window === "undefined") return "";
   try {
-    const existing = window.localStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+    const existing = window.sessionStorage.getItem(DEMO_SESSION_STORAGE_KEY);
     if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
       return existing;
     }
@@ -72,7 +75,7 @@ function getOrCreateDemoSessionId(): string {
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? "demo_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20)
         : "demo_" + Math.random().toString(36).slice(2, 14) + Date.now().toString(36);
-    window.localStorage.setItem(DEMO_SESSION_STORAGE_KEY, generated);
+    window.sessionStorage.setItem(DEMO_SESSION_STORAGE_KEY, generated);
     return generated;
   } catch {
     return "demo_" + Math.random().toString(36).slice(2, 14);

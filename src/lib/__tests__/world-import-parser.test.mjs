@@ -129,3 +129,34 @@ describe("Prose front-door sync after 1-click fixes", () => {
     assert.equal(extractTagsFromProse(tagSynced).includes("artillery"), false);
   });
 });
+
+import { syncTitleYear } from "../event-title.ts";
+
+describe("syncTitleYear keeps draft titles in sync after a year fix", () => {
+  it("rewrites (AS 405) to (AS 401) in prose-compiled draft titles", () => {
+    assert.equal(
+      syncTitleYear("Draft: Battle Scene at Ashfield Basin (AS 405)", 405, 401, "AS"),
+      "Draft: Battle Scene at Ashfield Basin (AS 401)"
+    );
+  });
+
+  it("rewrites (Year 405) and bare (405) parenthetical tags", () => {
+    assert.equal(syncTitleYear("Draft: Extracted Scene (Year 405)", 405, 401), "Draft: Extracted Scene (Year 401)");
+    assert.equal(syncTitleYear("Draft: Extracted Scene (405)", 405, 401), "Draft: Extracted Scene (401)");
+  });
+
+  it("rewrites a year tag after an era label or 'Year' outside parentheses", () => {
+    assert.equal(syncTitleYear("Ashfield Siege AS 405", 405, 401, "AS"), "Ashfield Siege AS 401");
+    assert.equal(syncTitleYear("Ashfield Siege Year 405", 405, 401), "Ashfield Siege Year 401");
+    assert.equal(syncTitleYear("Fall of the Reach, Third Age 405", 405, 401, "Third Age"), "Fall of the Reach, Third Age 401");
+  });
+
+  it("leaves titles without a matching year tag, other numbers, and unchanged years alone", () => {
+    assert.equal(syncTitleYear("Draft: The Battle of Ashfield", 405, 401, "AS"), "Draft: The Battle of Ashfield");
+    assert.equal(syncTitleYear("Chapter 405", 405, 401, "AS"), "Chapter 405");
+    assert.equal(syncTitleYear("Draft (AS 4050)", 405, 401, "AS"), "Draft (AS 4050)");
+    assert.equal(syncTitleYear("Draft (AS 406)", 405, 401, "AS"), "Draft (AS 406)");
+    assert.equal(syncTitleYear("Draft (AS 405)", 405, 405, "AS"), "Draft (AS 405)");
+    assert.equal(syncTitleYear(null, 405, 401), "");
+  });
+});

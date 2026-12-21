@@ -103,9 +103,11 @@ export function WorldGraph({
   }, [openChecks, participants, relationships]);
 
   const nodes = useMemo(() => {
-    const cx = 360;
-    const cy = 220;
-    const rx = 255;
+    // Layout lives in a 960×470 viewBox with generous side margins so the longest
+    // character labels on the left/right nodes stay inside the panel at any width.
+    const cx = 480;
+    const cy = 225;
+    const rx = 290;
     const ry = 155;
     const count = Math.max(characters.length, 1);
     return characters.map((c, idx) => {
@@ -146,8 +148,8 @@ export function WorldGraph({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="rounded-xl border border-zinc-800 bg-[#0d1017] p-4 overflow-x-auto">
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 rounded-xl border border-zinc-800 bg-[#0d1017] p-4 overflow-hidden">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">
@@ -181,8 +183,8 @@ export function WorldGraph({
         </div>
 
         <svg
-          viewBox="0 0 720 440"
-          className="h-[400px] w-full min-w-[540px] select-none"
+          viewBox="0 0 960 470"
+          className="mx-auto block h-auto w-full max-w-[960px] select-none"
           role="img"
           aria-label="Character relationship graph"
         >
