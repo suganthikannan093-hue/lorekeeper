@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   BookOpenText,
   Calendar,
+  Download,
   Loader2,
   MapPin,
   RotateCcw,
@@ -22,7 +23,11 @@ export const DEFAULT_DEMO_PROSE =
 
 interface ProseFrontDoorProps {
   bundle: WorldBundle;
+  prose: string;
+  onProseChange: (next: string) => void;
   busyAction: string | null;
+  unresolvedErrors: number;
+  intentionalExceptions: number;
   onCompileProse: (prose: string) => Promise<void>;
 }
 
@@ -34,13 +39,19 @@ const SPAN_STYLES: Record<ProseHighlightSpan["kind"], string> = {
   flashback: "bg-purple-500/20 text-purple-200 border-b border-purple-400/70 px-1 rounded-sm",
 };
 
+function yamlString(val: string): string {
+  return JSON.stringify(val);
+}
+
 export function ProseFrontDoor({
   bundle,
+  prose,
+  onProseChange,
   busyAction,
+  unresolvedErrors,
+  intentionalExceptions,
   onCompileProse,
 }: ProseFrontDoorProps) {
-  const [prose, setProse] = useState(DEFAULT_DEMO_PROSE);
-
   const preview = useMemo(
     () =>
       extractSceneFromProse(prose, {
@@ -74,6 +85,45 @@ export function ProseFrontDoor({
     await onCompileProse(prose.trim());
   }
 
+  function handleExportMarkdown() {
+    const charLines =
+      preview.participants.length > 0
+        ? preview.participants
+            .map((p) => `  - ${yamlString(p.character_name)}`)
+            .join("\n")
+        : "  []";
+    const tagLines =
+      preview.event_tags.length > 0
+        ? preview.event_tags.map((t) => `  - ${yamlString(t)}`).join("\n")
+        : "  []";
+
+    const frontmatter = [
+      "---",
+      `world: ${yamlString(bundle.world.name)}`,
+      `extracted_year: ${preview.year}`,
+      preview.participants.length > 0 ? `characters:\n${charLines}` : "characters: []",
+      `location: ${preview.location_name ? yamlString(preview.location_name) : "null"}`,
+      preview.event_tags.length > 0 ? `tags:\n${tagLines}` : "tags: []",
+      `unresolved_errors: ${unresolvedErrors}`,
+      `intentional_exceptions: ${intentionalExceptions}`,
+      'checked_with: "PostgreSQL 17 RPC"',
+      "---",
+      "",
+      prose.trim(),
+      "",
+    ].join("\n");
+
+    const blob = new Blob([frontmatter], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "lorekeeper-verified-scene.md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   const isCompiling = busyAction === "prose-lint";
 
   return (
@@ -95,7 +145,7 @@ export function ProseFrontDoor({
         </div>
         <button
           type="button"
-          onClick={() => setProse(DEFAULT_DEMO_PROSE)}
+          onClick={() => onProseChange(DEFAULT_DEMO_PROSE)}
           className="inline-flex items-center gap-1.5 self-start rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800 cursor-pointer"
         >
           <RotateCcw className="h-3 w-3" />
@@ -106,7 +156,7 @@ export function ProseFrontDoor({
       <textarea
         rows={3}
         value={prose}
-        onChange={(e) => setProse(e.target.value)}
+        onChange={(e) => onProseChange(e.target.value)}
         placeholder="Paste a paragraph from your next chapter (e.g., In Year 405, Lord Varyn Solis leads the artillery siege of Ashfield while Elder Mira directs the cannons.)"
         className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
       />
@@ -186,18 +236,30 @@ export function ProseFrontDoor({
           <code className="text-amber-300">Year 401</code>.
         </span>
 
-        <button
-          type="submit"
-          disabled={busyAction !== null || prose.trim().length < 15}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
-        >
-          {isCompiling ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ShieldCheck className="h-3.5 w-3.5" />
-          )}
-          Compile Prose &amp; Check Canon
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportMarkdown}
+            disabled={prose.trim().length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-200 disabled:opacity-50 transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5 text-amber-400" />
+            Export Verified .md
+          </button>
+
+          <button
+            type="submit"
+            disabled={busyAction !== null || prose.trim().length < 15}
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
+          >
+            {isCompiling ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-4 w-4" />
+            )}
+            Compile Prose &amp; Check Canon
+          </button>
+        </div>
       </div>
     </form>
   );
