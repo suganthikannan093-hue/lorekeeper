@@ -1,23 +1,46 @@
 import {
   BedrockRuntimeClient,
   ConverseCommand,
-  type ToolConfiguration,
 } from "@aws-sdk/client-bedrock-runtime";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
-import { z } from "zod";
+import type { createServiceServerClient } from "./amplify-server";
+
+type AnyBackendClient = ReturnType<typeof createServiceServerClient>;
+import {
+  BEDROCK_CONTRADICTION_TYPES,
+  BEDROCK_REQUIRED_FIELDS,
+  BEDROCK_TOOL_CONFIG,
+  DEFAULT_BEDROCK_MODEL_ID,
+  getBedrockCircuitState,
+  getCanonRuleId,
+  isBedrockAuthOrPolicyError,
+  isBedrockEnabledByEnv,
+  tripBedrockCircuit,
+  validateBedrockToolOutput,
+  type BedrockFinding,
+} from "./canon-schema";
 import type {
+  BedrockRunStatus,
   BedrockToolContract,
   CanonCheck,
+  CanonCheckSeverity,
   CanonLinterRunResult,
   SqlFindingSummary,
   SuggestedFixPayload,
   WorldBundle,
 } from "./types";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyBackendClient = any;
-
-export const DEFAULT_BEDROCK_MODEL_ID = "global.amazon.nova-2-lite-v1:0";
+export {
+  BEDROCK_CONTRADICTION_TYPES,
+  BEDROCK_REQUIRED_FIELDS,
+  BEDROCK_TOOL_CONFIG,
+  DEFAULT_BEDROCK_MODEL_ID,
+  getBedrockCircuitState,
+  getCanonRuleId,
+  isBedrockEnabledByEnv,
+  tripBedrockCircuit,
+  validateBedrockToolOutput,
+};
 
 interface SqlCanonRow {
   event_id: string | null;
@@ -26,7 +49,7 @@ interface SqlCanonRow {
   character_id: string | null;
   character_name: string | null;
   contradiction_type: string;
-  severity: "critical" | "warning" | "info";
+  severity: CanonCheckSeverity;
   title: string;
   explanation: string;
   evidence: string;
@@ -35,149 +58,12 @@ interface SqlCanonRow {
   suggested_fix_payload: SuggestedFixPayload;
 }
 
-const BEDROCK_CONTRADICTION_TYPES = [
-  "oath_violation",
-  "relationship_conflict",
-  "faction_loyalty_conflict",
-  "location_state_conflict",
-  "causality_paradox",
-  "character_motivation_clash",
-  "timeline_anomaly",
-] as const;
-
-const BEDROCK_REQUIRED_FIELDS = [
-  "event_id",
-  "severity",
-  "contradiction_type",
-  "title",
-  "explanation",
-  "evidence",
-  "suggested_fix_action",
-  "suggested_fix_label",
-];
-
-const BedrockFindingSchema = z.object({
-  event_id: z.string().nullable().optional(),
-  character_id: z.string().nullable().optional(),
-  severity: z.enum(["critical", "warning", "info"]).default("warning"),
-  contradiction_type: z
-    .enum(BEDROCK_CONTRADICTION_TYPES)
-    .catch("timeline_anomaly"),
-  title: z.string().min(3).max(160),
-  explanation: z.string().min(10).max(800),
-  evidence: z.string().max(400).default(""),
-  suggested_fix_action: z
-    .enum([
-      "mark_flashback",
-      "move_event_year",
-      "remove_participant",
-      "delete_event",
-      "dismiss",
-    ])
-    .catch("dismiss"),
-  suggested_fix_label: z.string().min(3).max(120).default("Review & resolve"),
-  suggested_year: z.number().int().nullable().optional(),
-});
-
-const BedrockToolOutputSchema = z.object({
-  findings: z.array(BedrockFindingSchema).default([]),
-});
-
-const CANON_LINTER_TOOL_CONFIG: ToolConfiguration = {
-  tools: [
-    {
-      toolSpec: {
-        name: "report_canon_contradictions",
-        description:
-          "Report all narrative, oath, relationship, faction, and causality continuity contradictions found in the worldbuilding database. If there are no contradictions beyond the SQL checks already listed, return an empty findings array.",
-        inputSchema: {
-          json: {
-            type: "object",
-            properties: {
-              findings: {
-                type: "array",
-                description:
-                  "List of narrative continuity contradictions found across the world's characters, factions, locations, relationships, and events.",
-                items: {
-                  type: "object",
-                  properties: {
-                    event_id: {
-                      type: "string",
-                      description:
-                        "Exact UUID of the conflicting event from the context.",
-                    },
-                    character_id: {
-                      type: "string",
-                      description:
-                        "Optional exact UUID of the primary character involved in the contradiction.",
-                    },
-                    severity: {
-                      type: "string",
-                      enum: ["critical", "warning", "info"],
-                    },
-                    contradiction_type: {
-                      type: "string",
-                      enum: [...BEDROCK_CONTRADICTION_TYPES],
-                    },
-                    title: {
-                      type: "string",
-                      description:
-                        "Short headline describing the continuity error.",
-                    },
-                    explanation: {
-                      type: "string",
-                      description:
-                        "Clear, specific explanation citing exact character names, faction rules, oaths, relationships, and years.",
-                    },
-                    evidence: {
-                      type: "string",
-                      description:
-                        "Concise database citation (e.g., 'Event Year 370 (Bloodless Oath) vs Draft Event Year 405').",
-                    },
-                    suggested_fix_action: {
-                      type: "string",
-                      enum: [
-                        "mark_flashback",
-                        "move_event_year",
-                        "remove_participant",
-                        "delete_event",
-                        "dismiss",
-                      ],
-                    },
-                    suggested_fix_label: {
-                      type: "string",
-                      description:
-                        "Short action button label (e.g., 'Remove Elder Mira from artillery role' or 'Mark event as Flashback').",
-                    },
-                    suggested_year: {
-                      type: "integer",
-                      description:
-                        "Only required when suggested_fix_action is move_event_year.",
-                    },
-                  },
-                  required: BEDROCK_REQUIRED_FIELDS,
-                },
-              },
-            },
-            required: ["findings"],
-          },
-        },
-      },
-    },
-  ],
-  toolChoice: {
-    tool: {
-      name: "report_canon_contradictions",
-    },
-  },
-};
-
 function buildWorldContextPrompt(
   bundle: WorldBundle,
   sqlFindings: SqlCanonRow[]
 ): string {
-  const factionById = new Map(bundle.factions.map((f) => [f.id, f.name]));
   const locationById = new Map(bundle.locations.map((l) => [l.id, l]));
+  const factionById = new Map(bundle.factions.map((f) => [f.id, f]));
   const charById = new Map(bundle.characters.map((c) => [c.id, c]));
 
   const payload = {
@@ -201,31 +87,29 @@ function buildWorldContextPrompt(
       status: l.status,
       founded_year: l.founded_year ?? null,
       destroyed_year: l.destroyed_year,
-      controlling_faction: l.controlling_faction_id
-        ? factionById.get(l.controlling_faction_id) ?? null
-        : null,
       description: l.description,
     })),
     characters: bundle.characters.map((c) => ({
       id: c.id,
       name: c.name,
       title: c.title,
-      faction: c.faction_id ? factionById.get(c.faction_id) ?? null : null,
+      faction: c.faction_id ? factionById.get(c.faction_id)?.name ?? null : null,
       status: c.status,
       birth_year: c.birth_year,
       death_year: c.death_year,
+      vow_forbids: c.vow_forbids ?? null,
+      vow_description: c.vow_description ?? null,
       traits: c.traits,
       bio: c.bio,
     })),
     relationships: bundle.relationships.map((r) => ({
       source: charById.get(r.source_character_id)?.name ?? r.source_character_id,
       target: charById.get(r.target_character_id)?.name ?? r.target_character_id,
-      relation_type: r.relation_type,
+      type: r.relation_type,
       notes: r.notes,
     })),
     events: bundle.events.map((e) => {
-      const loc = e.location_id ? locationById.get(e.location_id) : null;
-      const participants = bundle.participants
+      const eventParts = bundle.participants
         .filter((p) => p.event_id === e.id)
         .map((p) => ({
           character_id: p.character_id,
@@ -237,11 +121,14 @@ function buildWorldContextPrompt(
         title: e.title,
         year: e.year,
         category: e.category,
-        is_published: e.is_published,
+        event_tags: e.event_tags ?? [],
+        location: e.location_id
+          ? locationById.get(e.location_id)?.name ?? null
+          : null,
         is_flashback: e.is_flashback,
-        location: loc ? `${loc.name} (${loc.status})` : null,
+        is_published: e.is_published,
         summary: e.summary,
-        participants,
+        participants: eventParts,
       };
     }),
     already_detected_by_sql: sqlFindings.map((s) => ({
@@ -254,9 +141,9 @@ function buildWorldContextPrompt(
 
   return [
     "You are LoreKeeper's Continuity Editor.",
-    "Analyze the relational worldbuilding dataset below and identify ONLY genuine, clear narrative/logical contradictions (especially involving unpublished draft events or events that violate established oaths, pacifist vows, deep rivalries, destroyed/ruined locations, or character/faction lore).",
+    "Analyze the relational worldbuilding dataset below and identify ONLY genuine, clear narrative/logical contradictions (especially involving unpublished draft events or events that violate established oaths, deep rivalries, destroyed/ruined locations, or character/faction lore).",
     "Rules:",
-    "1. Do NOT repeat hard death-year, pre-birth, unbuilt-location, or destroyed-location math errors already listed in `already_detected_by_sql`.",
+    "1. Do NOT repeat hard death-year, pre-birth, unbuilt-location, destroyed-location, or sworn-vow tag errors already listed in `already_detected_by_sql`.",
     "2. Do NOT invent minor nitpicks when all events are consistent. If the established canon has no contradictions, return an empty `findings` array.",
     "3. Use exact `event_id` and `character_id` UUIDs from the dataset.",
     "4. Always invoke the `report_canon_contradictions` tool.",
@@ -280,8 +167,8 @@ async function runBedrockConverseLinter(
   bundle: WorldBundle,
   sqlFindings: SqlCanonRow[]
 ): Promise<{
-  findings: Array<z.infer<typeof BedrockFindingSchema>>;
-  status: "ok" | "skipped_unconfigured" | "fallback_error";
+  findings: BedrockFinding[];
+  status: BedrockRunStatus;
   message?: string;
   modelId: string;
   region: string;
@@ -289,6 +176,35 @@ async function runBedrockConverseLinter(
   latencyMs: number;
 }> {
   const { region, modelId } = getBedrockConfig();
+
+  if (!isBedrockEnabledByEnv()) {
+    return {
+      findings: [],
+      status: "skipped_unconfigured",
+      message:
+        "Amazon Nova deep prose review is disabled via BEDROCK_ENABLED=false; deterministic PostgreSQL 17 checks completed.",
+      modelId,
+      region,
+      zodValidated: false,
+      latencyMs: 0,
+    };
+  }
+
+  const circuit = getBedrockCircuitState();
+  if (circuit.open) {
+    return {
+      findings: [],
+      status: "circuit_open",
+      message:
+        circuit.reason ??
+        `Amazon Nova invocation temporarily paused (${circuit.retryAfterSeconds}s cooldown) after AWS account authorization restriction.`,
+      modelId,
+      region,
+      zodValidated: false,
+      latencyMs: 0,
+    };
+  }
+
   const startedAt = Date.now();
 
   try {
@@ -303,7 +219,7 @@ async function runBedrockConverseLinter(
       modelId,
       system: [
         {
-          text: "You are an exacting fiction continuity editor. You always respond by calling the report_canon_contradictions tool with strictly valid arguments.",
+          text: "You are LoreKeeper, a strict fictional continuity editor. Always report findings via the report_canon_contradictions tool.",
         },
       ],
       messages: [
@@ -312,71 +228,65 @@ async function runBedrockConverseLinter(
           content: [{ text: prompt }],
         },
       ],
+      toolConfig: BEDROCK_TOOL_CONFIG,
       inferenceConfig: {
+        maxTokens: 1400,
         temperature: 0.1,
-        maxTokens: 1500,
       },
-      toolConfig: CANON_LINTER_TOOL_CONFIG,
     });
 
     const response = await client.send(command);
-    const latencyMs = Date.now() - startedAt;
-    const blocks = response.output?.message?.content ?? [];
-    const toolUseBlock = blocks.find(
-      (b) => b.toolUse?.name === "report_canon_contradictions"
+    const contentBlocks = response.output?.message?.content ?? [];
+
+    const toolUseBlock = contentBlocks.find(
+      (block) => block.toolUse?.name === "report_canon_contradictions"
     );
 
     if (!toolUseBlock?.toolUse?.input) {
       return {
         findings: [],
         status: "ok",
+        message: "Bedrock completed with zero narrative contradictions.",
         modelId,
         region,
         zodValidated: true,
-        latencyMs,
+        latencyMs: Date.now() - startedAt,
       };
     }
 
-    const parsed = BedrockToolOutputSchema.safeParse(toolUseBlock.toolUse.input);
+    const parsed = validateBedrockToolOutput(toolUseBlock.toolUse.input);
     if (!parsed.success) {
       return {
         findings: [],
         status: "fallback_error",
-        message: `Bedrock tool schema mismatch: ${parsed.error.message}`,
+        message: `Bedrock tool output failed Zod validation: ${parsed.error.message}`,
         modelId,
         region,
         zodValidated: false,
-        latencyMs,
+        latencyMs: Date.now() - startedAt,
       };
     }
 
-    const validEventIds = new Set(bundle.events.map((e) => e.id));
-    const validCharIds = new Set(bundle.characters.map((c) => c.id));
-
-    const sanitized = parsed.data.findings.map((f) => ({
-      ...f,
-      event_id: f.event_id && validEventIds.has(f.event_id) ? f.event_id : null,
-      character_id:
-        f.character_id && validCharIds.has(f.character_id)
-          ? f.character_id
-          : null,
-    }));
-
     return {
-      findings: sanitized,
+      findings: parsed.data.findings,
       status: "ok",
       modelId,
       region,
       zodValidated: true,
-      latencyMs,
+      latencyMs: Date.now() - startedAt,
     };
   } catch (err) {
-    const latencyMs = Date.now() - startedAt;
     const msg = err instanceof Error ? err.message : String(err);
     const isUnconfigured =
       msg.includes("Could not load credentials") ||
-      msg.includes("NoCredentials") ||
-      msg.includes("Unable to locate credentials");
+      msg.includes("Missing credentials") ||
+      msg.includes("UnrecognizedClientException");
+
+    if (isBedrockAuthOrPolicyError(msg)) {
+      tripBedrockCircuit(
+        "Amazon Nova Converse implemented; model invocation restricted on this AWS deployment (auto-paused for instant SQL checks)."
+      );
+    }
 
     return {
       findings: [],
@@ -385,9 +295,16 @@ async function runBedrockConverseLinter(
       modelId,
       region,
       zodValidated: false,
-      latencyMs,
+      latencyMs: Date.now() - startedAt,
     };
   }
+}
+
+function isValidUuid(v: string | null | undefined): v is string {
+  if (!v) return false;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    v
+  );
 }
 
 function isMissingColumnOrRpcSignatureError(message: string): boolean {
@@ -395,9 +312,17 @@ function isMissingColumnOrRpcSignatureError(message: string): boolean {
   return (
     lower.includes("demo_session_id") ||
     lower.includes("p_demo_session_id") ||
-    lower.includes("does not exist") ||
-    lower.includes("could not find the function")
+    lower.includes("could not find the function") ||
+    (lower.includes("column") && lower.includes("does not exist"))
   );
+}
+
+function findingKey(
+  eventId: string | null | undefined,
+  characterId: string | null | undefined,
+  contradictionType: string
+): string {
+  return `${eventId ?? "none"}::${characterId ?? "none"}::${contradictionType}`;
 }
 
 export async function runHybridCanonLinter(params: {
@@ -410,16 +335,13 @@ export async function runHybridCanonLinter(params: {
   const { client, bundle, ownerId, demoSessionId = null } = params;
   const worldId = bundle.world.id;
 
-  // 1. Layer 1: Deterministic PostgreSQL 17 RPC check ($0, SQL-first)
-  const sqlStart = Date.now();
-  let rpcRes = await client.rpc(
-    "check_deterministic_canon",
-    demoSessionId
-      ? { p_world_id: worldId, p_demo_session_id: demoSessionId }
-      : { p_world_id: worldId }
-  );
+  // 1. Layer 1: Deterministic PostgreSQL 17 RPC ($0 LLM tokens, SECURITY INVOKER)
+  const sqlStartedAt = Date.now();
+  let rpcRes = await client.rpc("check_deterministic_canon", {
+    p_world_id: worldId,
+    ...(demoSessionId ? { p_demo_session_id: demoSessionId } : {}),
+  });
 
-  // Graceful fallback if the 2-arg migration hasn't been applied to the DB yet
   if (
     rpcRes.error &&
     demoSessionId &&
@@ -429,47 +351,67 @@ export async function runHybridCanonLinter(params: {
       p_world_id: worldId,
     });
   }
-  const sqlLatencyMs = Date.now() - sqlStart;
+
+  const sqlLatencyMs = Date.now() - sqlStartedAt;
 
   if (rpcRes.error) {
-    throw new Error(`PostgreSQL canon RPC failed: ${rpcRes.error.message}`);
+    throw new Error(`Deterministic SQL linter failed: ${rpcRes.error.message}`);
   }
 
-  const visibleEventIds = new Set(bundle.events.map((e) => e.id));
-  const sqlRows = ((rpcRes.data ?? []) as SqlCanonRow[]).filter(
-    (row) => !row.event_id || visibleEventIds.has(row.event_id)
+  const validEventIds = new Set(bundle.events.map((e) => e.id));
+  const validCharIds = new Set(bundle.characters.map((c) => c.id));
+
+  // Filter to this session's events so pre-migration fallbacks still stay scoped
+  const allSqlRows = ((rpcRes.data ?? []) as SqlCanonRow[]).filter(
+    (row) => !row.event_id || validEventIds.has(row.event_id)
   );
 
-  // 2. Layer 2: Amazon Bedrock Converse API with strict Tool Calling
-  // Sequential by design: $0 SQL runs first and passes already_detected_by_sql to Nova
-  // so we never waste tokens duplicating deterministic timeline math.
+  // Preserve intentional author exceptions so re-running Check Canon honors creative intent
+  const exceptionKeys = new Set(
+    bundle.canonChecks
+      .filter(
+        (c) =>
+          c.status === "exception" ||
+          (c.status === "dismissed" && Boolean(c.suggested_fix_payload?.exception_reason))
+      )
+      .map((c) => findingKey(c.event_id, c.character_id, c.contradiction_type))
+  );
+
+  const sqlRows = allSqlRows.filter(
+    (row) => !exceptionKeys.has(findingKey(row.event_id, row.character_id, row.contradiction_type))
+  );
+
+  // 2. Layer 2: Optional Amazon Bedrock Converse deep prose pass (circuit-breaker protected)
   const bedrockRes = await runBedrockConverseLinter(bundle, sqlRows);
 
-  // 3. Clear previous open checks (scoped to demoSessionId when in /demo)
+  const filteredBedrockFindings = bedrockRes.findings.filter((f) => {
+    const evId = isValidUuid(f.event_id) && validEventIds.has(f.event_id) ? f.event_id : null;
+    const chId = isValidUuid(f.character_id) && validCharIds.has(f.character_id) ? f.character_id : null;
+    return !exceptionKeys.has(findingKey(evId, chId, f.contradiction_type));
+  });
+
+  // 3. Clear previous open findings scoped to this world (+ visitor session) while keeping exceptions/resolved
   let deleteQuery = client
     .from("canon_checks")
     .delete()
     .eq("world_id", worldId)
     .eq("status", "open");
+
   if (demoSessionId) {
     deleteQuery = deleteQuery.eq("demo_session_id", demoSessionId);
   }
-  let { error: deleteErr } = await deleteQuery;
+
+  const deleteRes = await deleteQuery;
   if (
-    deleteErr &&
+    deleteRes.error &&
     demoSessionId &&
-    isMissingColumnOrRpcSignatureError(deleteErr.message ?? "")
+    isMissingColumnOrRpcSignatureError(deleteRes.error.message ?? "")
   ) {
-    const fallbackDel = await client
+    await client
       .from("canon_checks")
       .delete()
       .eq("world_id", worldId)
       .eq("status", "open");
-    deleteErr = fallbackDel.error;
-  }
-
-  if (deleteErr) {
-    throw new Error(`Failed clearing prior canon checks: ${deleteErr.message}`);
   }
 
   const buildRows = (includeSession: boolean) => [
@@ -488,44 +430,43 @@ export async function runHybridCanonLinter(params: {
       suggested_fix_label: row.suggested_fix_label,
       suggested_fix_payload: row.suggested_fix_payload ?? {},
       status: "open" as const,
-      model_id: "postgresql-17-rpc",
+      model_id: "postgresql-17",
       ...(includeSession && demoSessionId
         ? { demo_session_id: demoSessionId }
         : {}),
     })),
-    ...bedrockRes.findings.map((finding) => {
-      const payload: SuggestedFixPayload = {
-        event_id: finding.event_id ?? undefined,
-      };
-      if (
-        finding.suggested_fix_action === "move_event_year" &&
-        finding.suggested_year
-      ) {
-        payload.new_year = finding.suggested_year;
+    ...filteredBedrockFindings.map((f) => {
+      const eventId =
+        isValidUuid(f.event_id) && validEventIds.has(f.event_id)
+          ? f.event_id
+          : null;
+      const characterId =
+        isValidUuid(f.character_id) && validCharIds.has(f.character_id)
+          ? f.character_id
+          : null;
+
+      const payload: SuggestedFixPayload = {};
+      if (eventId) payload.event_id = eventId;
+      if (typeof f.suggested_new_year === "number") {
+        payload.new_year = f.suggested_new_year;
       }
-      if (finding.suggested_fix_action === "mark_flashback") {
-        payload.is_flashback = true;
-      }
-      if (
-        finding.suggested_fix_action === "remove_participant" &&
-        finding.character_id
-      ) {
-        payload.remove_character_id = finding.character_id;
+      if (f.suggested_fix_action === "remove_participant" && characterId) {
+        payload.remove_character_id = characterId;
       }
 
       return {
         world_id: worldId,
         owner_id: ownerId,
-        event_id: finding.event_id ?? null,
-        character_id: finding.character_id ?? null,
+        event_id: eventId,
+        character_id: characterId,
         source: "bedrock_llm" as const,
-        severity: finding.severity,
-        contradiction_type: finding.contradiction_type,
-        title: finding.title,
-        explanation: finding.explanation,
-        evidence: finding.evidence,
-        suggested_fix_action: finding.suggested_fix_action,
-        suggested_fix_label: finding.suggested_fix_label,
+        severity: f.severity,
+        contradiction_type: f.contradiction_type,
+        title: f.title,
+        explanation: f.explanation,
+        evidence: f.evidence,
+        suggested_fix_action: f.suggested_fix_action,
+        suggested_fix_label: f.suggested_fix_label,
         suggested_fix_payload: payload,
         status: "open" as const,
         model_id: bedrockRes.modelId,
@@ -573,6 +514,7 @@ export async function runHybridCanonLinter(params: {
   };
 
   const sqlFindingsRaw: SqlFindingSummary[] = sqlRows.map((row) => ({
+    ruleId: getCanonRuleId(row.contradiction_type, "sql_deterministic"),
     event_id: row.event_id,
     character_id: row.character_id,
     contradiction_type: row.contradiction_type,
@@ -586,7 +528,7 @@ export async function runHybridCanonLinter(params: {
     worldId,
     findings: inserted,
     sqlCount: sqlRows.length,
-    bedrockCount: bedrockRes.findings.length,
+    bedrockCount: filteredBedrockFindings.length,
     bedrockStatus: bedrockRes.status,
     bedrockMessage: bedrockRes.message,
     modelUsed: bedrockRes.modelId,

@@ -13,7 +13,7 @@ import {
   Lock,
   LogOut,
   Plus,
-  Sparkles,
+  Terminal,
 } from "lucide-react";
 import { getBrowserBackend, isBackendConfigured } from "@/lib/amplify";
 import { DEMO_WORLD_ID } from "@/lib/demo-scenarios";
@@ -521,7 +521,7 @@ export default function DashboardPage() {
             href="/demo"
             className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Terminal className="h-3.5 w-3.5" />
             Open Demo World
           </Link>
           <button

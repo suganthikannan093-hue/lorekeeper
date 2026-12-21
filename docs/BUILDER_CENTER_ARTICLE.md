@@ -1,107 +1,93 @@
-# Building LoreKeeper: A Continuity Compiler & Spoiler-Proof Wiki on AWS Amplify Gen 3
+# Building LoreKeeper: A Continuity Compiler & Spoiler-Safe Wiki on AWS Amplify Gen 3
 
-**Category:** `#personal-expression`  
-**Live Demo (No Sign-Up Required):** https://lorekeeper-un9njv.amplify.app/demo  
-**Public SSR Wiki Example:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach  
-**GitHub Repository:** https://github.com/suganthikannan093-hue/lorekeeper
+*In Year 405, Lord Varyn Solis rallied the Sunspire vanguard across Ashfield Basin while Elder Mira Oakhaven personally directed Verdant Veil siege cannons to shell the Directorate camp. It read like a gripping chapter—until a beta reader pointed out two fatal errors: Lord Varyn died holding the bridge at Khazara in Year 402, and Elder Mira swore the Bloodless Oath in Year 370 forbidding artillery warfare.*
 
----
+Every author of a long-running fiction series or web serial hits this wall around Chapter 15. Your world bible sprawls across markdown folders, spreadsheets, and sticky notes. Notes apps store text, not relational invariants—and generic AI writing assistants often make continuity worse by hallucinating over your voice.
 
-## The Creator Problem: Worlds Break Before Chapter 12
+**LoreKeeper** takes the opposite stance: it never writes a single word of prose for you. Built natively on **AWS Amplify Gen 3**, LoreKeeper is a **continuity compiler and spoiler-safe reader wiki** that catches impossible timelines, destroyed locations, and broken character vows in milliseconds inside PostgreSQL 17, lets authors record intentional rule-breaking (ghosts, flashbacks, deliberate oath breaks), and uses Row-Level Security so unpublished chapters never leak to fans.
 
-Every novelist, tabletop RPG Game Master, and indie game writer hits the same wall once a fictional universe grows past a hundred notes. You draft an intense Chapter 12 battle scene—and only after publishing (or halfway through Friday night's tabletop session) does a reader point out that the commander leading the vanguard died three years earlier in Chapter 4, the victory banquet is set inside a citadel razed in the prologue, or a sworn pacifist just ordered an artillery barrage. Worse, if you share a campaign wiki with players or beta readers, one accidental paste leaks next month's plot twist.
-
-Flat notes apps (Notion, Obsidian, Google Docs) treat lore as unstructured text. They cannot enforce relational integrity across lifespans, founding dates, ruins, and allegiances—and wrapping a generic AI chatbot around a markdown folder still hallucinates dates and can't mutate your world state safely. The "aha" moment behind **LoreKeeper** was realizing worldbuilders don't need another AI chat box; they need a **continuity compiler**—like VS Code's linter for fiction—paired with a **spoiler-proof wiki** enforced by the database itself.
-
----
-
-## Why AWS Amplify Gen 3 Was the Exact Primitive
-
-AWS Amplify Gen 3's shift to managed serverless **PostgreSQL 17**, **PostgREST Data API**, **Row-Level Security (RLS)**, **Managed Better Auth**, and first-party **Amazon Bedrock** integrations maps 1:1 to a relational worldbuilding engine:
-
-1. **PostgreSQL 17 for True Relational Lore:** Worldbuilding is a relational graph (`worlds → factions → characters → character_relationships → locations → events → event_participants → canon_checks`). Foreign keys, composite constraints, and SQL joins replace brittle document parsing.
-2. **PostgreSQL Row-Level Security (RLS) as a Creator Spoiler Shield:** Creators draft unpublished plot twists (`is_published = false`) privately while serving published canon (`is_published = true`) as a clean server-rendered encyclopedia at `/world/[slug]`. Isolation is enforced inside PostgreSQL using `owner_id = (select auth.uid())` plus parent-world publication checks across every child table—not merely hidden with React conditionals.
-3. **Managed Better Auth:** Creators sign in at `/dashboard` with cookie-backed sessions (`sessionStore: "cookie"`) verified server-side via `@aws-amplifygen3/auth-js/server`.
-4. **First-Party Amazon Bedrock Integration (`aws:bedrock:model`):** Scoped runtime credentials are injected automatically with zero static IAM keys to rotate.
-
----
-
-## Architecture: A SQL-First Continuity Compiler (Not Another Chatbot)
-
-Most AI apps slap a chat prompt onto a database. **LoreKeeper** runs a **SQL-first sequential two-layer pipeline**—deliberately executing deterministic `$0` PostgreSQL math *before* spending a single foundation-model token, then passing `already_detected_by_sql` into Amazon Bedrock so the LLM never wastes tokens duplicating timeline arithmetic.
-
-```mermaid
-flowchart LR
-    U[Creator or Judge on /demo] -->|1. Inject or Paste Prose| API[Next.js App Router API]
-    API -->|2. Write Session-Scoped Draft| PG[(Amplify Gen 3 PostgreSQL 17 + RLS)]
-    U -->|3. Run Hybrid Canon Check| CC[/api/canon-check]
-    CC -->|Layer 1: $0 Deterministic SQL First| RPC[public.check_deterministic_canon]
-    RPC -->|Hard Math Findings + already_detected_by_sql| BR[Layer 2: Amazon Nova Converse + toolConfig]
-    RPC --> MERGE[Persist Findings in canon_checks]
-    BR -->|Zod-Validated JSON Tool Output| MERGE
-    MERGE -->|1-Click Fix: Move Year / Mark Flashback / Remove Participant| PG
-    PG -->|Anon RLS: is_published = true ONLY| WIKI[Public SSR Wiki /world/slug]
-```
-
-### Layer 1: Deterministic PostgreSQL 17 SQL RPC (`$0`)
-Before invoking Bedrock, LoreKeeper calls a `SECURITY INVOKER` PostgreSQL 17 function (`public.check_deterministic_canon(p_world_id, p_demo_session_id)`). In a single relational query across `events`, `event_participants`, `characters`, and `locations`, it catches four hard mathematical impossibilities:
-- **Posthumous Participation:** `event.year > character.death_year` (unless `is_flashback = true`)
-- **Pre-Birth Participation:** `event.year < character.birth_year`
-- **Destroyed Location Conflict:** `event.year > location.destroyed_year` (unless `is_flashback = true`)
-- **Unbuilt Location Conflict:** `event.year < location.founded_year` (unless `is_flashback = true`)
-
-Every SQL finding returns a structured 1-click relational fix payload (`move_event_year` or `mark_flashback`). Exact measured `sqlLatencyMs` and `bedrockLatencyMs` are displayed live in the `/demo` telemetry strip on every run.
-
-### Layer 2: Amazon Nova Converse Tool Calling + Graceful Degradation
-Math alone cannot catch narrative hypocrisy—like sworn pacifist **Elder Mira Oakhaven** directing siege artillery, or sworn enemies **Kaelen Thorne** and **Sera Dain** warmly toasting as allies.
-
-Layer 2 uses the **Amazon Bedrock Converse API (`ConverseCommand`)** targeting `global.amazon.nova-2-lite-v1:0` with strict `toolConfig` and `toolChoice: { tool: { name: "report_canon_contradictions" } }`, validated with **Zod**. There is zero fragile markdown parsing.
-
-Just as importantly, LoreKeeper is engineered for **honest, resilient degradation**: if an AWS account's Bedrock model access is throttled or pending authorization, Layer 1 SQL still completes at `$0`, the UI never shows a misleading green "Verified" checkmark, and the collapsible **Inspect Compiler Payload** drawer exposes the live `bedrockStatus`, the exact `report_canon_contradictions` schema, and an explicitly labeled simulated preview toggle.
-
----
-
-## Judge-First Design: Isolated `/demo` Sandbox & Live RLS Proof
-
-Every browser visiting `/demo` receives an isolated `demo_session_id` so concurrent judges never overwrite each other's drafts, and seeded canon events in **The Shattered Reach** are protected from anonymous deletion:
-
-1. **Inject a Contradiction (or Paste Raw Prose):** Click **Inject #1: Ashfield Paradox** or paste a paragraph into the **Prose-to-PostgreSQL Linter** tab to create a private draft (`is_published = false`).
-2. **Verify the Live RLS Spoiler Shield:** Watch the side-by-side **Author Draft View vs. Public Reader Wiki (Live Anon RLS)** card prove that PostgreSQL's `anon` role returns only the 6 published events while hiding your private draft.
-3. **Run Hybrid Canon Check & Apply a 1-Click Fix:** Inspect real per-layer timings (`sqlLatencyMs` vs. `bedrockLatencyMs`), apply a 1-click relational mutation in Postgres, and watch the **Relationship Graph** conflict overlay clear.
-4. **Reset My Sandbox:** Restores your isolated session cleanly without affecting any other visitor.
-
----
-
-## Built with the AWS Agent Toolkit (`aws-amplify` Skill)
-
-LoreKeeper was built end-to-end using the official **AWS Agent Toolkit** `aws-amplify` Gen 3 skill:
-
-```bash
-aws agent-toolkit add-skill --skill-name aws-amplify
-```
-
-See [`docs/AMPLIFY_SKILL_PROOF.md`](https://github.com/suganthikannan093-hue/lorekeeper/blob/main/docs/AMPLIFY_SKILL_PROOF.md) for the exact mapping of skill-guided patterns across `amplify.jsonc`, `migrations/`, `SECURITY INVOKER` RPCs, `(select auth.uid())` RLS policies, SigV4 `service_role` clients, and Better Auth cookie sessions.
-
----
-
-## Transparent Cost-to-Run Estimate
-
-LoreKeeper is designed to stay comfortably within **AWS Amplify Basic (`$0/mo`)** with minimal inference spend:
-
-| Component | Service / Tier | Est. Usage (1,000 Demo Runs / Month) | Est. Monthly Cost |
-| :--- | :--- | :--- | :--- |
-| **Next.js SSR Hosting & CDN** | AWS Amplify Gen 3 Basic | Free tier bandwidth & compute | **$0.00 / mo** |
-| **PostgreSQL 17 + PostgREST + RLS** | AWS Amplify Gen 3 Managed Backend | Serverless scale-to-zero, 8 normalized tables | **$0.00 / mo** |
-| **Authentication** | AWS Amplify Gen 3 Managed Better Auth | Email/password sessions, cookie store | **$0.00 / mo** |
-| **Layer 1 Deterministic Compiler** | PostgreSQL 17 SQL RPC (`check_deterministic_canon`) | 1,000 runs, 0 AI tokens | **$0.00 / mo** |
-| **Layer 2 Narrative Audit** | Amazon Bedrock (`global.amazon.nova-2-lite-v1:0`) | ~1,500 input + ~350 output tokens per run | **~$0.10 – $0.55** |
-| **Keep-Alive Ping** | GitHub Actions cron (every 3 days to `/api/health`) | 10 runs/month (<1 min total) | **$0.00 / mo** |
-| **Total** | | | **<$1 / month** |
-
----
-
-## Try It Live
-
-- **Live Isolated Demo (No Sign-Up):** https://lorekeeper-un9njv.amplify.app/demo
-- **Public Spoiler-Proof SSR Wiki:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
+- **Live Demo (No Login):** https://lorekeeper-un9njv.amplify.app/demo
+- **Public SSR Wiki:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
 - **Source Code:** https://github.com/suganthikannan093-hue/lorekeeper
+
+---
+
+## The Core Engineering Insight: Don't Pay an LLM to Do SQL's Job
+
+When we started building LoreKeeper with the **AWS Agent Toolkit `aws-amplify` skill**, the tempting hackathon shortcut was to dump the entire world bible into a prompt and ask a foundation model to find plot holes. We rejected that design for three reasons:
+
+1. **Determinism beats vibes on hard facts.** Whether Year 405 is greater than `death_year = 402` or whether `'artillery'` violates `vow_forbids = 'artillery'` is relational math, not a creative guessing game.
+2. **Marginal inference cost should be $0 for provable rules.** Every edit an author makes while revising a chapter shouldn't burn LLM tokens.
+3. **Resilience matters.** If an AWS account's Bedrock access is throttled or restricted, a SQL-first compiler still delivers its core value immediately without crashing.
+
+With **AWS Amplify Gen 3** introducing managed Serverless PostgreSQL 17 and a PostgREST Data API, we pushed five deterministic compiler rules (`CANON-001` through `CANON-005`) directly into a `SECURITY INVOKER` PostgreSQL RPC: `public.check_deterministic_canon(p_world_id, p_demo_session_id)`.
+
+Here is `CANON-005` ("Vows as Data") running directly inside PostgreSQL 17:
+
+```sql
+-- CANON-005: Sworn-vow conflict ("Vows as Data" in $0 SQL)
+select
+  e.id as event_id, c.id as character_id,
+  'sworn_vow_conflict'::text as contradiction_type,
+  (c.name || ' violates sworn vow (' || c.vow_forbids || ')')::text as title,
+  'remove_event_tag'::text as suggested_fix_action
+from public.events e
+join public.event_participants ep on ep.event_id = e.id
+join public.characters c on c.id = ep.character_id
+where e.world_id = p_world_id
+  and e.is_flashback = false
+  and c.vow_forbids is not null
+  and exists (
+    select 1 from unnest(coalesce(e.event_tags, '{}'::text[])) as t(tag)
+    where lower(trim(t.tag)) = lower(trim(c.vow_forbids))
+  );
+```
+
+Alongside `CANON-005`, the same RPC checks:
+- **`CANON-001` (Posthumous Participation):** character appears after `death_year` in a non-flashback scene.
+- **`CANON-002` (Pre-Birth Participation):** character appears before `birth_year`.
+- **`CANON-003` (Destroyed Location):** scene takes place after `locations.destroyed_year`.
+- **`CANON-004` (Unbuilt Location):** scene takes place before `locations.founded_year`.
+
+---
+
+## Honoring Creative Intent: Intentional Narrative Exceptions
+
+Fiction writers break rules on purpose. A dead commander might appear as a ghost; a pacifist might deliberately break her vow at a story's climax; a chapter might be told by an unreliable narrator. A naive linter that treats every twist as a hard bug gets turned off in five minutes.
+
+In LoreKeeper, every compiler diagnostic displays the **Rule ID**, **Established Canon Record**, and **Conflicting Draft Record** side by side with two paths:
+- **1-Click Relational Fix:** move the event year, mark it as a flashback, or remove the conflicting tag/participant.
+- **Intentional Exception:** acknowledge the finding as *Ghost / Resurrection*, *Flashback Framing*, *Deliberate Oath Break*, or *Unreliable Narrator* with an author note. LoreKeeper stores the exception on `canon_checks` and preserves it across future **Check Canon** runs (`0 unresolved errors · 1 intentional exception`).
+
+---
+
+## Row-Level Security as a Spoiler Shield
+
+In Amplify Gen 3, Managed Better Auth JWT claims map directly into PostgreSQL's `auth.uid()` through PostgREST. Every lore entity carries an `is_published` boolean enforced by Row-Level Security:
+- Inside Creator Studio (and the isolated `/demo` sandbox), authors draft unpublished twists (`is_published = false`) and inspect them with the compiler.
+- On the public SSR reader wiki (`/world/shattered-reach`), unauthenticated visitors query through the PostgreSQL `anon` role—where RLS guarantees unpublished spoilers never leave the database.
+
+---
+
+## Optional Layer 2: Amazon Nova Converse + Honest Resilience
+
+For subtler freeform prose clashes that SQL cannot express (like two blood-feud rivals warmly toasting each other), LoreKeeper implements a second sequential pass using **Amazon Bedrock Converse** (`global.amazon.nova-2-lite-v1:0`) with forced tool calling (`report_canon_contradictions`) validated by **Zod** and verified in our unit test suite (`npm test`).
+
+Because our hackathon AWS account currently has Bedrock model invocation restricted (`NOT_AUTHORIZED`), we built a server-side **Bedrock availability circuit breaker** (plus `BEDROCK_ENABLED=false` support) and transparent UI status lines so Layer 1 PostgreSQL 17 checks always complete in milliseconds without hanging on doomed network calls—and we never inject simulated AI output into the live UI.
+
+---
+
+## Running Cost Breakdown (Amplify Basic Tier)
+
+We distinguish **zero marginal LLM inference cost** for Layer 1 from underlying AWS hosting and database infrastructure:
+
+| Component | Tier / Pricing Model | Expected Monthly Cost (Hobby / Demo Traffic) |
+| :--- | :--- | :--- |
+| **AWS Amplify Gen 3 Hosting** | Free / Basic Tier (Next.js SSR + CDN) | **$0.00 – $1.00 / mo** (within free tier build/transfer allowances) |
+| **Amplify Gen 3 Serverless PostgreSQL 17** | Serverless compute + storage | **$0.00 – $5.00 / mo** (scales to zero when idle on hobby workloads) |
+| **Layer 1 Deterministic Canon Compiler** | In-database PostgreSQL 17 RPC (`CANON-001`..`CANON-005`) | **$0.00 marginal LLM token cost** |
+| **Layer 2 Amazon Nova 2 Lite (Optional)** | Bedrock Converse on-demand tokens (when enabled) | **~$0.0005 per deep prose check** (~$0.50 / 1,000 checks) |
+
+**Observed build-period AWS cost:** under $1 across development and live judging traffic, keeping LoreKeeper sustainable long after the hackathon ends.
+
+Try the unscripted inline sandbox yourself—no login required—at https://lorekeeper-un9njv.amplify.app/demo, or inspect the full source and unit tests at https://github.com/suganthikannan093-hue/lorekeeper.

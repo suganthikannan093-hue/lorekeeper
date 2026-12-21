@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Compass, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, Compass, ShieldCheck, Terminal } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/demo", label: "Live Demo", icon: Sparkles },
+  { href: "/demo", label: "Live Demo", icon: Terminal },
   { href: "/world/shattered-reach", label: "Public Wiki (SSR)", icon: BookOpen },
   { href: "/dashboard", label: "Creator Studio", icon: Compass },
 ];

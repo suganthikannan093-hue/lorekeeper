@@ -1,99 +1,85 @@
-# LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders
+# LoreKeeper — A Continuity Compiler & Spoiler-Safe Wiki for Fiction Writers
 
-**AWS Amplify Your Ideas Hackathon Entry (`#personal-expression`)**
+**Your commander died in Chapter 4. Why is she leading an artillery siege in Chapter 19?**
 
-- **Live Isolated Demo (No Sign-Up):** https://lorekeeper-un9njv.amplify.app/demo
-- **Public SSR Wiki (Live RLS):** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
-- **Production Landing Page:** https://lorekeeper-un9njv.amplify.app
-- **GitHub Repository:** https://github.com/suganthikannan093-hue/lorekeeper
+LoreKeeper is a continuity compiler and spoiler-safe wiki for authors of long-running fiction series, web serials, and tabletop campaigns—built natively on **AWS Amplify Gen 3** (Serverless PostgreSQL 17, PostgREST Data API, Row-Level Security, Managed Better Auth, and Amazon Bedrock Converse). LoreKeeper never writes a word of prose for you; it verifies the universe you imagined, explains exactly which canon records conflict, and lets you apply 1-click relational repairs—or record **Intentional Exceptions** (ghosts, flashbacks, deliberate oath breaks)—before publishing a spoiler-free reader wiki.
 
-**LoreKeeper** is a continuity compiler and spoiler-proof wiki for novelists, tabletop RPG Game Masters, and indie game writers—built natively on **AWS Amplify Gen 3** (Serverless PostgreSQL 17, PostgREST Data API, Row-Level Security, Managed Better Auth) and **Amazon Bedrock Converse API** (`global.amazon.nova-2-lite-v1:0`).
-
-Instead of wrapping another generic AI chatbot around markdown notes, LoreKeeper treats worldbuilding as a relational database and compiles continuity errors into structured finding cards with **1-click PostgreSQL fixes**.
-
----
-
-## Key Features
-
-- **Isolated Judge Playground (`/demo`):** Explore *The Shattered Reach* (3 factions, 5 locations, 8 characters, 7 relationships, 6 canon events) with zero signup. Each browser gets an isolated `demo_session_id` so concurrent visitors never overwrite each other, and seeded canon events are protected from accidental deletion.
-- **SQL-First Hybrid Continuity Compiler (`/api/canon-check`):**
-  - **Layer 1 — `$0` Deterministic PostgreSQL 17 RPC (`public.check_deterministic_canon`):** Runs first inside Postgres to catch 4 hard math paradoxes—**posthumous participation**, **pre-birth participation**, **destroyed-location conflicts**, and **unbuilt-location conflicts** (`event.year < location.founded_year`)—with 1-click relational fixes.
-  - **Layer 2 — Amazon Nova Converse Tool Calling (`global.amazon.nova-2-lite-v1:0`):** Enforces the strict `report_canon_contradictions` JSON schema via `toolConfig` + **Zod** validation to catch nuanced narrative hypocrisy (pacifist oaths, deep rivalries, allegiance clashes). Passes `already_detected_by_sql` so Nova never wastes tokens repeating Layer 1 math.
-  - **Real Per-Layer Telemetry & Payload Inspector:** Displays measured `sqlLatencyMs` vs. `bedrockLatencyMs` and a collapsible **Inspect Compiler Payload** drawer. When an AWS account's Bedrock authorization is pending, Layer 1 SQL stays 100% live, the UI surfaces an explicit amber degraded state (never a false-green checkmark), and judges can toggle a clearly labeled simulated Nova preview inside the drawer.
-- **Author Draft vs. Public Reader Wiki (Live PostgreSQL RLS Spoiler Shield):**
-  - Unpublished drafts (`is_published = false`) and continuity findings (`canon_checks`) remain hidden from readers at the database row level via PostgreSQL RLS.
-  - Verify it live inside `/demo` with the side-by-side **Author Draft View vs. Public Reader Wiki (`anon` RLS)** preview, or visit [`/world/shattered-reach`](https://lorekeeper-un9njv.amplify.app/world/shattered-reach).
-- **Prose-to-PostgreSQL Scene Linter (`/api/prose-lint`):** Paste raw story prose and extract structured characters, location, year, and flashback metadata directly into PostgreSQL, then lint immediately.
-- **Live Relationship Graph with Conflict Overlay:** Visualizes characters, factions, lifespans, typed relationship edges, and real-time red conflict highlights from open `canon_checks`.
-- **Creator Studio (`/dashboard` & `/worlds/[id]`):** Email/password auth via Amplify Gen 3 Managed Better Auth, full world/faction/location/character/event builders, and per-event publish toggles.
+- **Try Live Demo (No Login):** https://lorekeeper-un9njv.amplify.app/demo
+- **Explore Public SSR Wiki:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
+- **Creator Studio:** https://lorekeeper-un9njv.amplify.app
+- **Source Repository:** https://github.com/suganthikannan093-hue/lorekeeper
+- **Demo Video (<3 min):** *(Recording in progress — script in [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md))*
 
 ---
 
-## Documentation & Hackathon Deliverables
+## Production Architecture & Live Status (AWS Amplify Gen 3)
 
-- **Build Article (500+ words + running cost):** [`docs/BUILDER_CENTER_ARTICLE.md`](docs/BUILDER_CENTER_ARTICLE.md)
-- **Demo Video Script (<3 min):** [`docs/DEMO_VIDEO_SCRIPT.md`](docs/DEMO_VIDEO_SCRIPT.md)
-- **AWS Agent Toolkit `aws-amplify` Skill Proof:** [`docs/AMPLIFY_SKILL_PROOF.md`](docs/AMPLIFY_SKILL_PROOF.md)
+LoreKeeper separates provable relational canon rules from subjective prose interpretation:
 
----
-
-## Architecture
-
-```
-Next.js App Router (Amplify Gen 3 Hosting)
- ├── Browser SDK (@aws-amplifygen3/backend-client-js, cookie sessionStore)
- │    └── Amplify Gen 3 Managed Better Auth + PostgREST Data API (RLS Enforced)
- ├── Server Routes (/api/canon-check, /api/prose-lint, /api/demo/*, /api/health)
- │    ├── Layer 1 ($0): PostgreSQL 17 RPC public.check_deterministic_canon(world_id, demo_session_id)
- │    └── Layer 2: Amazon Bedrock Converse API (global.amazon.nova-2-lite-v1:0, toolConfig + Zod)
- └── Public SSR Wiki (/world/[slug]) → anon-role RLS reads (is_published = true ONLY)
-```
-
-### Database Migrations (`migrations/`)
-1. `20261212162108_create_lorekeeper_core_schema.sql` — 8 normalized tables + initial `SECURITY INVOKER` SQL Canon RPC.
-2. `20261212162115_add_lorekeeper_rls_policies_and_grants.sql` — Strict PostgreSQL RLS policies and explicit `anon` / `authenticated` grants.
-3. `20261212162119_seed_shattered_reach_demo_world.sql` — Seed data for *The Shattered Reach* demo world.
-4. `20261212181242_tighten_child_table_rls_world_published.sql` — Hardens child-table `SELECT` RLS policies against parent-world publication state.
-5. `20261221120000_demo_isolation_and_founded_year.sql` — Adds `demo_session_id` isolation for concurrent `/demo` visitors, backfills `locations.founded_year`, and upgrades `check_deterministic_canon` with the 4th deterministic check (**Unbuilt Location Conflict**).
+| Layer | Amplify Gen 3 / AWS Primitive | Responsibility | Production Status |
+| :--- | :--- | :--- | :--- |
+| **Layer 1: Deterministic Canon Compiler** | Serverless PostgreSQL 17 `SECURITY INVOKER` RPC + PostgREST | 5 live SQL rules (`CANON-001`..`CANON-005`): posthumous & pre-birth appearances, destroyed & unbuilt locations, and **Sworn Vows** (`vow_forbids` vs `event_tags`) + 1-click repairs & Intentional Exceptions | **LIVE ($0 LLM tokens)** |
+| **Live Inline Sandbox & Prose Parser** | Next.js App Router + Session-Isolated PostgreSQL 17 | Per-visitor `demo_session_id` isolation, inline Year/Location/Tag sandbox editor, and $0 deterministic `@Character` / `#Location` prose extractor fallback | **LIVE** |
+| **Access & Publishing Shield** | Managed Better Auth + PostgreSQL Row-Level Security | Private Studio drafts (`is_published = false`) vs. spoiler-free public SSR reader wiki (`is_published = true`) | **LIVE** |
+| **Layer 2: Deep Prose Review (Optional)** | Amazon Bedrock Converse (`global.amazon.nova-2-lite-v1:0` + Zod tools) | Freeform narrative hypocrisy & rivalry checks (`report_canon_contradictions`) with server-side circuit breaker & Zod unit tests | **Implemented & unit-tested; AWS account Bedrock access currently restricted** |
 
 ---
 
-## Running Cost
+## Why Amplify Gen 3 (and How `auth.uid()` Works Here)
 
-Runs on **AWS Amplify Gen 3 Basic (`$0/mo`)** + scale-to-zero PostgreSQL 17 + `$0` Layer 1 SQL checks + `~$0.10–$0.55/mo` for 1,000 Amazon Nova 2 Lite Layer 2 audits (**<$1/month total**). Full breakdown in [`docs/BUILDER_CENTER_ARTICLE.md`](docs/BUILDER_CENTER_ARTICLE.md).
+LoreKeeper is built natively on **AWS Amplify Gen 3** (`amplify.jsonc` + `@aws-amplifygen3/*` SDKs), not Amplify Gen 2 and not a Supabase port:
+- **PostgreSQL 17 + PostgREST Identity Mapping:** Amplify Gen 3's Managed Better Auth issues signed JWTs that the PostgREST Data API validates per request, binding the verified user claim into PostgreSQL's `auth.uid()` session helper. Every table enforces `owner_id = auth.uid()` for writes and `is_published = true` for anonymous (`anon`) wiki reads directly inside PostgreSQL 17 Row-Level Security—so private drafts and continuity warnings can never leak to `/world/shattered-reach`.
+- **`SECURITY INVOKER` SQL Compiler:** `public.check_deterministic_canon(p_world_id, p_demo_session_id)` executes with `security invoker` and `set search_path = ''`, meaning RLS policies apply automatically to every lint run.
 
 ---
 
-## Quick Start
+## Deterministic Rules (`CANON-001` – `CANON-005`)
 
-### Prerequisites
-- Node.js 20+ (24+ recommended) and npm 10+
-- AWS CLI v2 (`v2.36.0+` with `aws amplifygen3` and `aws agent-toolkit`)
-- Docker or Finch (for local PostgreSQL 17 backend)
+| Rule ID | Check | PostgreSQL 17 Condition | Default 1-Click Fix / Author Override |
+| :--- | :--- | :--- | :--- |
+| `CANON-001` | Posthumous Participation | `e.year > c.death_year` (non-flashback) | Move event to `death_year - 1` · Flashback · Intentional Exception (Ghost) |
+| `CANON-002` | Pre-Birth Participation | `e.year < c.birth_year` | Move event to `birth_year + 18` · Intentional Exception |
+| `CANON-003` | Destroyed Location | `e.year > l.destroyed_year` (non-flashback) | Move event to `destroyed_year - 1` · Flashback · Intentional Exception |
+| `CANON-004` | Unbuilt Location | `e.year < l.founded_year` (non-flashback) | Move event to `founded_year` · Flashback · Intentional Exception |
+| `CANON-005` | Sworn-Vow Conflict | `c.vow_forbids` matches `e.event_tags` (case-insensitive) | Remove forbidden tag · Flashback · Intentional Exception (Deliberate Oath Break) |
 
-### 1. Install dependencies & AWS Amplify Agent Skill
+---
+
+## Built with AWS Agent Toolkit (`aws-amplify` Skill)
+
+LoreKeeper was scaffolded, migrated, and deployed using the **AWS Agent Toolkit `aws-amplify` skill**. Full manifest, migration timeline, and architecture proof are documented in [`docs/AMPLIFY_SKILL_PROOF.md`](docs/AMPLIFY_SKILL_PROOF.md) and our build story in [`docs/BUILDER_CENTER_ARTICLE.md`](docs/BUILDER_CENTER_ARTICLE.md).
+
+---
+
+## Local Development, Migrations & Tests
+
 ```bash
 npm ci
-aws agent-toolkit add-skill --skill-name aws-amplify
+npm test          # Runs Zod Bedrock Converse contract + rule ID + circuit breaker unit tests
+npm run lint      # ESLint (0 errors, 0 warnings)
+npm run build     # Production Next.js build
 ```
 
-### 2. Run locally (PostgreSQL 17 + Auth + Data API + Next.js)
+### Database Migrations (PostgreSQL 17 / Amplify Gen 3)
+
+Apply migrations in chronological order via Amplify Gen 3:
+
 ```bash
-aws amplifygen3 local run
-# In a second terminal:
 aws amplifygen3 local migration apply
-npm run dev
 ```
 
-### 3. Deploy to AWS Amplify Gen 3
-```bash
-aws amplifygen3 integration create \
-  --type aws:bedrock:model \
-  --arn arn:aws:bedrock:us-east-1:<account-id>:inference-profile/global.amazon.nova-2-lite-v1:0 \
-  --env production
+1. `migrations/20261212162108_create_lorekeeper_core_schema.sql` — Core tables + initial SQL RPC
+2. `migrations/20261212162115_add_lorekeeper_rls_policies_and_grants.sql` — Row-Level Security policies & grants
+3. `migrations/20261212162119_seed_shattered_reach_demo_world.sql` — *The Shattered Reach* demo world seed
+4. `migrations/20261212181242_tighten_child_table_rls_world_published.sql` — Strict child-table RLS enforcement
+5. `migrations/20261221120000_demo_isolation_and_founded_year.sql` — `demo_session_id` isolation + `locations.founded_year` (`CANON-004`)
+6. `migrations/20261221140000_vows_and_exceptions.sql` — `characters.vow_forbids`, `events.event_tags`, `canon_checks` exceptions, and `CANON-005` (`sworn_vow_conflict`)
 
-aws amplifygen3 deploy --env production
-```
+### Environment Variables
+
+- `BEDROCK_ENABLED`: Set to `false` to skip Bedrock calls immediately (the server also includes an automatic 10-minute circuit breaker on AWS account `NOT_AUTHORIZED` / `Operation not allowed` responses so `/demo` stays instant).
+- `BEDROCK_MODEL_ID`: Defaults to `global.amazon.nova-2-lite-v1:0`.
+- `BEDROCK_REGION`: Defaults to `AWS_REGION` or `us-east-1`.
 
 ---
 

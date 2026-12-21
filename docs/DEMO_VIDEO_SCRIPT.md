@@ -1,85 +1,62 @@
-# LoreKeeper — Demo Video Script (< 2 min 30 sec)
+# LoreKeeper — Demo Video Script (Target: 2:30 · Hard Cap <3:00)
 
-**Target Length:** 2:20 (strictly under the 3-minute hackathon limit)  
-**Category:** `#personal-expression`  
-**Live Demo URL:** https://lorekeeper-un9njv.amplify.app/demo  
-**Public Wiki URL:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach  
-**GitHub Repository:** https://github.com/suganthikannan093-hue/lorekeeper
-
----
-
-### [0:00 – 0:25] The Creator Problem (Hook)
-**On Screen:** Open https://lorekeeper-un9njv.amplify.app briefly, then jump straight into https://lorekeeper-un9njv.amplify.app/demo.
-
-**Narration:**
-> "Every novelist and tabletop Game Master hits the same wall: your world grows past a hundred notes, and suddenly a commander who died in Chapter 4 leads an army in Chapter 12—or you accidentally spoil next week's plot twist on your shared campaign wiki.
->
-> **LoreKeeper** isn't another AI chatbot. It's a **continuity compiler and spoiler-proof wiki** built natively on **AWS Amplify Gen 3**—serverless PostgreSQL 17, Row-Level Security, Managed Better Auth, and Amazon Nova tool calling."
+- **Live URL:** https://lorekeeper-un9njv.amplify.app/demo
+- **Public SSR Wiki:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
+- **GitHub Repo:** https://github.com/suganthikannan093-hue/lorekeeper
+- **Category:** `#personal-expression` (AWS Amplify Your Ideas)
 
 ---
 
-### [0:25 – 0:55] Step 1: Inject a Contradiction + Live RLS Spoiler Shield
-**On Screen:**
-1. On `/demo`, click **Inject #1: Ashfield Paradox** (creates *Draft: The Battle of Ashfield, Year 405* with `is_published = false`).
-2. Point directly at the **Author Draft View vs. Public Reader Wiki (Live Anon RLS)** split card right below the toolbar:
-   - Author View shows `6 Published + 1 Private` (*Draft: The Battle of Ashfield*).
-   - Public Reader Wiki shows `6 Published Events · 1 Private Spoiler Hidden by RLS`.
-3. Click **Open Wiki** (`/world/shattered-reach`) for 3 seconds to confirm the draft is completely absent from the SSR public encyclopedia.
-
-**Narration:**
-> "Watch what happens when I inject a contradictory Chapter 12 draft into *The Shattered Reach*. Every visitor gets an isolated `demo_session_id`, so judges never overwrite each other.
->
-> Right away, look at the **Author Draft vs. Public Reader Wiki** split preview: my private draft appears in my sandbox, while PostgreSQL's `anon` role—enforcing Row-Level Security at the database layer—returns only the 6 published events. Zero spoilers leak to readers."
+## 0:00 – 0:15 · Problem Hook (15s)
+**Visual:** Open directly on https://lorekeeper-un9njv.amplify.app/demo showing *The Shattered Reach* timeline.
+**Voiceover:**
+> "Lord Varyn died holding the bridge at Khazara in Year 402—and Elder Mira swore the Bloodless Oath forbidding artillery. So why are they leading an artillery siege together in Year 405? Notes apps store text, not canon rules, and AI story generators make continuity worse. LoreKeeper never writes a word for you—it's a continuity compiler and spoiler-safe wiki built on AWS Amplify Gen 3."
 
 ---
 
-### [0:55 – 1:40] Step 2: Run the SQL-First Hybrid Continuity Compiler
-**On Screen:**
-1. Notice the honest amber banner (**Unchecked Drafts Pending — Run Hybrid Canon Check**).
-2. Click **Run Hybrid Canon Check**.
-3. Highlight the **Real Per-Layer Telemetry Strip**:
-   - `Layer 1 · Postgres 17 SQL ($0)` showing real `sqlLatencyMs`
-   - `Layer 2 · Amazon Nova Tool Call` (`global.amazon.nova-2-lite-v1:0`, `report_canon_contradictions`) showing real `bedrockLatencyMs`
-4. Show the Layer 1 finding card: *Lord Varyn Solis appears after recorded death (Year 405 vs. death Year 402)*—plus note the 4 deterministic SQL checks (posthumous, pre-birth, destroyed location, and unbuilt location via `locations.founded_year`).
-5. *(If Bedrock is live in your account)* Highlight the Layer 2 Amazon Nova card: *Elder Mira violates the Bloodless Oath*.
-   *(If Bedrock authorization is still pending)* Open the **Inspect Compiler Payload** drawer, point out the honest amber degraded badge, the real `report_canon_contradictions` Zod contract, and click **Preview Sample Nova Output (Simulated)** to show the exact narrative finding structure transparently.
+## 0:15 – 1:05 · Live `/demo` — Unscripted Check, Fix & Intentional Exception (50s)
+**Visual:**
+1. Click **Inject #1: Ashfield Paradox** (note the isolated per-visitor sandbox).
+2. Click **Check Canon** (never "Run AI").
+3. Zoom in on the two instant PostgreSQL 17 diagnostic cards:
+   - `CANON-001` (Posthumous Participation: Varyn died 402 vs Draft Year 405)
+   - `CANON-005` (Sworn-Vow Conflict: Elder Mira's `vow_forbids = "artillery"` vs Draft tag `artillery`)
+   Point out side-by-side **Established Canon Record** vs **Conflicting Draft Record** and `0 LLM tokens`.
+4. Use the **Live Sandbox Editor** inline: change Year from `405` to `100` and click **Save & Check Canon** to prove PostgreSQL 17 computes live `CANON-004` (Unbuilt Location) on arbitrary judge input.
+5. Change Year back to `405`, apply **1-Click Fix** on Elder Mira's vow clash (removes `artillery` tag), and click **Intentional Exception → Ghost / Resurrection** on Lord Varyn with note *"Spectral apparition haunting Ashfield"*. Show the clean counter: **`0 unresolved errors · 1 intentional exception`**.
 
-**Narration:**
-> "Now let's compile our canon. LoreKeeper runs a **SQL-first sequential pipeline**:
->
-> **Layer 1** executes a `$0` `SECURITY INVOKER` PostgreSQL 17 SQL RPC first—catching four classes of hard timeline math: posthumous characters, pre-birth characters, destroyed ruins, and unbuilt locations. Here it flags Lord Varyn fighting three years after his death.
->
-> **Layer 2** passes `already_detected_by_sql` to **Amazon Nova 2 Lite** via Bedrock Converse Tool Calling (`report_canon_contradictions`) with strict Zod validation to catch narrative hypocrisy like sworn pacifist Elder Mira ordering artillery—never wasting tokens repeating SQL math."
+**Voiceover:**
+> "Watch this live—no login required. I inject a private draft and click Check Canon. In milliseconds and zero LLM tokens, PostgreSQL 17 flags both a dead commander—CANON-001—and a broken Bloodless Oath—CANON-005—showing the exact conflicting records side by side. To prove this isn't scripted, I'll type Year 100 directly in the Live Sandbox Editor and hit Save & Check Canon—PostgreSQL immediately catches an unbuilt location. Better yet, fiction writers break rules on purpose: I can fix Mira's artillery tag in one click, and mark Lord Varyn as an Intentional Exception—a ghost—so LoreKeeper honors my creative intent."
 
 ---
 
-### [1:40 – 2:05] Step 3: 1-Click Relational Fix + Relationship Graph Clears
-**On Screen:**
-1. Click the **Relationship Graph** tab briefly to show the red conflict highlight on Varyn / Ashfield.
-2. Switch back to **Canon Linter** and click **Move "Draft: The Battle of Ashfield" to Year 401** (1-click fix).
-3. Click **Run Hybrid Canon Check** again to confirm **0 deterministic contradictions** and show the **Prose & Draft** tab where writers can paste raw story prose straight into PostgreSQL.
+## 1:05 – 1:40 · RLS Spoiler Shield & Public SSR Wiki (35s)
+**Visual:**
+1. Point to the **Author Draft View vs. Public Reader Wiki (Live Anon RLS)** split preview inside `/demo` showing `6 Published Events` returned to `anon` while the private draft stays hidden.
+2. Click **Open Wiki** to navigate to https://lorekeeper-un9njv.amplify.app/world/shattered-reach.
+3. Highlight the **Timeline & Vow Checked** badge and **PostgreSQL RLS: Published Canon Only** banner, scrolling briefly past the clean timeline and relationship graph.
 
-**Narration:**
-> "Every finding ships with a 1-click relational fix. One click moves the battle to Year 401 in PostgreSQL, clears the conflict overlay on the Relationship Graph, and re-running the compiler confirms our timeline math is clean. Writers can also paste raw chapter prose directly into the Prose-to-PostgreSQL linter."
-
----
-
-### [2:05 – 2:20] Wrap-Up: Creator Studio & <$1/Month on Amplify Gen 3
-**On Screen:** Show `/dashboard` (Managed Better Auth) briefly, then end on a clean closing card with:
-- Live Demo: `https://lorekeeper-un9njv.amplify.app/demo`
-- GitHub: `https://github.com/suganthikannan093-hue/lorekeeper`
-
-**Narration:**
-> "Creators sign in with Amplify Gen 3's Managed Better Auth to build private worlds and publish spoiler-proof wikis—all running for **under a dollar a month** on Amplify Basic, built with the official **AWS Agent Toolkit `aws-amplify` skill**. Try LoreKeeper live at the link below."
+**Voiceover:**
+> "While I'm drafting spoilers in my sandbox, look at the live PostgreSQL Row-Level Security preview: the anonymous reader role sees only the 6 published events. Opening the public SSR wiki at `/world/shattered-reach` proves unpublished plot twists never leave the database, while readers see a clean, Timeline & Vow Checked encyclopedia."
 
 ---
 
-### Video Description Copy-Paste
-```
-LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders
-Built on AWS Amplify Gen 3 (PostgreSQL 17 + RLS + Managed Better Auth) & Amazon Bedrock Converse (Amazon Nova 2 Lite).
+## 1:40 – 2:10 · Amplify Gen 3 Architecture & Honest Layer 2 Status (30s)
+**Visual:**
+1. Open the collapsible **Inspect Nova Converse Tool Schema & Live SQL Output** drawer in `/demo`.
+2. Briefly flash `migrations/20261221140000_vows_and_exceptions.sql` and `npm test` passing 8/8 Zod contract tests in the terminal.
 
-• Live Demo (No Login): https://lorekeeper-un9njv.amplify.app/demo
-• Public SSR Wiki: https://lorekeeper-un9njv.amplify.app/world/shattered-reach
-• GitHub Repository: https://github.com/suganthikannan093-hue/lorekeeper
-```
+**Voiceover:**
+> "Under the hood, this is pure AWS Amplify Gen 3: Next.js SSR, Managed Better Auth mapping JWT claims into PostgreSQL `auth.uid()`, and a 5-rule `SECURITY INVOKER` PostgreSQL 17 RPC. For subtler freeform prose clashes, we implemented an optional Amazon Nova Converse pass with Zod-validated tool calling and a server-side circuit breaker—*(if Nova is live: running live right here / if still account-gated: verified in our unit test suite while account Bedrock access clears, with zero faked AI output in the UI)*."
+
+---
+
+## 2:10 – 2:30 · `aws-amplify` Skill Proof, Running Cost & Links (20s)
+**Visual:**
+1. Flash `amplify.jsonc`, `docs/AMPLIFY_SKILL_PROOF.md`, and the running cost table ($0 marginal LLM tokens for Layer 1, Amplify Basic tier hosting).
+2. Closing card with:
+   - Live Demo: `https://lorekeeper-un9njv.amplify.app/demo`
+   - GitHub: `https://github.com/suganthikannan093-hue/lorekeeper`
+
+**Voiceover:**
+> "Built end-to-end with the AWS Agent Toolkit `aws-amplify` skill, LoreKeeper runs on Amplify Basic tier with zero marginal LLM token cost for deterministic canon checks. Try the live sandbox at `lorekeeper-un9njv.amplify.app/demo` and explore the code on GitHub."

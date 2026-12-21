@@ -25,22 +25,28 @@ import {
   RefreshCw,
   RotateCcw,
   SearchCheck,
-  ShieldAlert,
+  BookmarkCheck,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
+  Terminal,
   Users,
   Wrench,
 } from "lucide-react";
 import type {
   CanonCheck,
   CanonLinterRunResult,
+  ExceptionReason,
   LoreEvent,
   WorldBundle,
 } from "@/lib/types";
 import {
+  EXCEPTION_REASON_LABELS,
+  getCanonRuleId,
+} from "@/lib/canon-schema";
+import {
+  COMMON_EVENT_TAGS,
   DEMO_SCENARIOS,
   DEMO_SESSION_HEADER,
-  SAMPLE_NOVA_FINDING,
   isSeededDemoEventId,
 } from "@/lib/demo-scenarios";
 import { WorldGraph } from "./WorldGraph";
@@ -113,9 +119,29 @@ export function WorldWorkspace({
   );
   const [rlsRefreshing, setRlsRefreshing] = useState(false);
 
-  // Collapsible "Inspect Compiler Payload" drawer & simulated Nova preview toggle
+  // Collapsible "Inspect Nova Converse Tool Schema" drawer
   const [showPayloadDrawer, setShowPayloadDrawer] = useState(false);
-  const [showSimulatedNova, setShowSimulatedNova] = useState(false);
+
+  // Inline Live Sandbox Editor state (/demo unscripted proof)
+  const [selectedSandboxId, setSelectedSandboxId] = useState<string>("");
+  const [sandboxEdits, setSandboxEdits] = useState<
+    Record<
+      string,
+      {
+        year?: string;
+        location_id?: string;
+        event_tags?: string[];
+        is_flashback?: boolean;
+      }
+    >
+  >({});
+  const [sandboxCustomTag, setSandboxCustomTag] = useState<string>("");
+
+  // Intentional Narrative Exception inline picker state
+  const [exceptionTargetId, setExceptionTargetId] = useState<string | null>(null);
+  const [exceptionReason, setExceptionReason] =
+    useState<ExceptionReason>("ghost_resurrection");
+  const [exceptionNote, setExceptionNote] = useState<string>("");
 
   // Draft event form state
   const [draftTitle, setDraftTitle] = useState("");
@@ -224,14 +250,82 @@ export function WorldWorkspace({
     () => bundle.canonChecks.filter((c) => c.status === "open"),
     [bundle.canonChecks]
   );
+  const exceptionChecks = useMemo(
+    () =>
+      bundle.canonChecks.filter(
+        (c) =>
+          c.status === "exception" ||
+          (c.status === "dismissed" &&
+            Boolean(c.suggested_fix_payload?.exception_reason))
+      ),
+    [bundle.canonChecks]
+  );
   const resolvedChecks = useMemo(
-    () => bundle.canonChecks.filter((c) => c.status !== "open"),
+    () =>
+      bundle.canonChecks.filter(
+        (c) =>
+          c.status !== "open" &&
+          c.status !== "exception" &&
+          !(
+            c.status === "dismissed" &&
+            Boolean(c.suggested_fix_payload?.exception_reason)
+          )
+      ),
     [bundle.canonChecks]
   );
   const draftEvents = useMemo(
     () => bundle.events.filter((e) => !e.is_published),
     [bundle.events]
   );
+  const editableDemoDrafts = useMemo(
+    () => draftEvents.filter((e) => !isSeededDemoEventId(e.id)),
+    [draftEvents]
+  );
+  const eventById = useMemo(
+    () => new Map(bundle.events.map((e) => [e.id, e])),
+    [bundle.events]
+  );
+
+  const activeSandboxEvent = useMemo(() => {
+    if (editableDemoDrafts.length === 0) return null;
+    return (
+      editableDemoDrafts.find((e) => e.id === selectedSandboxId) ??
+      editableDemoDrafts[editableDemoDrafts.length - 1]
+    );
+  }, [editableDemoDrafts, selectedSandboxId]);
+
+  const sandboxEventId = activeSandboxEvent?.id ?? "";
+  const activeSandboxEdit = sandboxEventId ? sandboxEdits[sandboxEventId] : undefined;
+  const sandboxYear =
+    activeSandboxEdit?.year ??
+    (activeSandboxEvent ? String(activeSandboxEvent.year) : "405");
+  const sandboxLocationId =
+    activeSandboxEdit?.location_id ?? (activeSandboxEvent?.location_id ?? "");
+  const sandboxTags =
+    activeSandboxEdit?.event_tags ??
+    (Array.isArray(activeSandboxEvent?.event_tags)
+      ? activeSandboxEvent.event_tags
+      : []);
+  const sandboxFlashback =
+    activeSandboxEdit?.is_flashback ?? Boolean(activeSandboxEvent?.is_flashback);
+
+  function updateActiveSandboxField(
+    patch: Partial<{
+      year: string;
+      location_id: string;
+      event_tags: string[];
+      is_flashback: boolean;
+    }>
+  ) {
+    if (!sandboxEventId) return;
+    setSandboxEdits((prev) => ({
+      ...prev,
+      [sandboxEventId]: {
+        ...(prev[sandboxEventId] ?? {}),
+        ...patch,
+      },
+    }));
+  }
   const publishedEvents = useMemo(
     () => bundle.events.filter((e) => e.is_published),
     [bundle.events]
@@ -262,8 +356,8 @@ export function WorldWorkspace({
       showToast(
         "info",
         data.alreadyInjected
-          ? "Scenario draft is already in your isolated sandbox — click Run Hybrid Canon Check!"
-          : `Injected "${DEMO_SCENARIOS[scenarioKey].label}" as a private draft (hidden from Public Wiki via PostgreSQL RLS). Now click Run Hybrid Canon Check!`
+          ? "Scenario draft is already in your isolated sandbox — click Check Canon!"
+          : `Injected "${DEMO_SCENARIOS[scenarioKey].label}" as a private draft (hidden from Public Wiki via PostgreSQL RLS). Now click Check Canon!`
       );
       setActiveTab("linter");
     } catch (err) {
@@ -299,12 +393,12 @@ export function WorldWorkspace({
       } else if (total === 0) {
         showToast(
           "info",
-          `Layer 1 SQL Passed ($0, ${run?.sqlLatencyMs ?? 0}ms) · Layer 2 Amazon Nova degraded (${run?.bedrockStatus ?? "unavailable"}). Inspect payload below.`
+          `Timeline, Location & Sworn-Vow Checks Passed in ${run?.sqlLatencyMs ?? 0}ms ($0 LLM tokens). Deep prose review unavailable on this AWS deployment.`
         );
       } else {
         showToast(
           "info",
-          `Detected ${total} contradiction${total === 1 ? "" : "s"} (Layer 1 SQL: ${run?.sqlCount ?? 0} in ${run?.sqlLatencyMs ?? 0}ms · Layer 2 Nova: ${run?.bedrockCount ?? 0} in ${run?.bedrockLatencyMs ?? 0}ms).`
+          `Detected ${total} contradiction${total === 1 ? "" : "s"} (PostgreSQL 17 SQL: ${run?.sqlCount ?? 0} in ${run?.sqlLatencyMs ?? 0}ms · Nova: ${run?.bedrockCount ?? 0} in ${run?.bedrockLatencyMs ?? 0}ms).`
         );
       }
     } catch (err) {
@@ -316,7 +410,12 @@ export function WorldWorkspace({
 
   async function handleResolveFinding(
     finding: CanonCheck,
-    action: "apply_suggested" | "mark_flashback" | "delete_event" | "dismiss"
+    action:
+      | "apply_suggested"
+      | "mark_flashback"
+      | "remove_event_tag"
+      | "delete_event"
+      | "dismiss"
   ) {
     setBusyAction(`resolve:${finding.id}:${action}`);
     setToast(null);
@@ -333,13 +432,105 @@ export function WorldWorkspace({
       await refreshPublicRlsPreview();
       showToast(
         "success",
-        `${data.appliedSummary}. Re-run Hybrid Canon Check to verify zero open contradictions.`
+        `${data.appliedSummary}. Click Check Canon to verify updated diagnostics.`
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
     } finally {
       setBusyAction(null);
     }
+  }
+
+  async function handleRecordException(finding: CanonCheck) {
+    setBusyAction(`exception:${finding.id}`);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/canon-check/${finding.id}/resolve`, {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          action: "mark_exception",
+          exceptionReason,
+          exceptionNote: exceptionNote.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to record exception");
+      if (data.bundle) setBundle(data.bundle);
+      setExceptionTargetId(null);
+      setExceptionNote("");
+      showToast(
+        "success",
+        `${data.appliedSummary}. LoreKeeper will honor this creative choice on future Canon Checks.`
+      );
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSaveSandboxDraft(runCheckAfter = true) {
+    if (!sandboxEventId) return;
+    const parsedYear = Number.parseInt(sandboxYear, 10);
+    if (Number.isNaN(parsedYear) || parsedYear < 1 || parsedYear > 9999) {
+      showToast("error", "Enter a valid numeric year between 1 and 9999.");
+      return;
+    }
+
+    setBusyAction("sandbox-save");
+    setToast(null);
+    try {
+      const res = await fetch(`/api/demo/event/${sandboxEventId}`, {
+        method: "PATCH",
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          year: parsedYear,
+          location_id: sandboxLocationId || null,
+          event_tags: sandboxTags,
+          is_flashback: sandboxFlashback,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update draft");
+      if (data.bundle) setBundle(data.bundle);
+      setHasUncheckedChanges(true);
+      await refreshPublicRlsPreview();
+
+      if (runCheckAfter) {
+        const checkRes = await fetch("/api/canon-check", {
+          method: "POST",
+          headers: buildHeaders(true),
+          body: JSON.stringify({ worldId: bundle.world.id }),
+        });
+        const checkData = await checkRes.json();
+        if (!checkRes.ok) throw new Error(checkData.error || "Canon check failed");
+        if (checkData.bundle) setBundle(checkData.bundle);
+        if (checkData.result) setLastRun(checkData.result);
+        setHasUncheckedChanges(false);
+        setActiveTab("linter");
+        const run = checkData.result as CanonLinterRunResult | undefined;
+        showToast(
+          "info",
+          `Updated draft (Year ${parsedYear}, tags: ${sandboxTags.length ? sandboxTags.join(", ") : "none"}) and re-ran PostgreSQL 17 SQL in ${run?.sqlLatencyMs ?? 0}ms → ${run?.sqlCount ?? 0} deterministic finding${(run?.sqlCount ?? 0) === 1 ? "" : "s"}.`
+        );
+      } else {
+        showToast("success", "Draft updated in your isolated sandbox.");
+      }
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function toggleSandboxTag(tag: string) {
+    const normalized = tag.trim().toLowerCase();
+    if (!normalized || !sandboxEventId) return;
+    const next = sandboxTags.includes(normalized)
+      ? sandboxTags.filter((t) => t !== normalized)
+      : [...sandboxTags, normalized];
+    updateActiveSandboxField({ event_tags: next });
   }
 
   async function handleResetDemo() {
@@ -355,7 +546,6 @@ export function WorldWorkspace({
       if (data.bundle) setBundle(data.bundle);
       setLastRun(null);
       setHasUncheckedChanges(false);
-      setShowSimulatedNova(false);
       await refreshPublicRlsPreview();
       showToast(
         "success",
@@ -422,7 +612,7 @@ export function WorldWorkspace({
       setHasUncheckedChanges(true);
       showToast(
         "success",
-        "Draft event saved to PostgreSQL 17. Click Run Hybrid Canon Check to lint it!"
+        "Draft event saved to PostgreSQL 17. Click Check Canon to lint it!"
       );
       setActiveTab("linter");
     } catch (err) {
@@ -550,7 +740,7 @@ export function WorldWorkspace({
             ) : (
               <SearchCheck className="h-4 w-4" />
             )}
-            Run Hybrid Canon Check
+            Check Canon
           </button>
         </div>
       </div>
@@ -561,14 +751,14 @@ export function WorldWorkspace({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300">
-                <Sparkles className="h-3.5 w-3.5" />
-                3-Step Continuity Compiler Loop (PostgreSQL 17 SQL RPC + Amazon Nova)
+                <Terminal className="h-3.5 w-3.5" />
+                Live Continuity Compiler Sandbox (PostgreSQL 17 SQL RPC · $0 LLM Tokens)
               </div>
               <p className="text-sm text-zinc-300">
-                <strong className="text-zinc-100">1.</strong> Inject a conflicting private draft →{" "}
-                <strong className="text-zinc-100">2.</strong> Verify RLS hides it from readers &amp; click{" "}
-                <span className="text-amber-300 font-medium">Run Hybrid Canon Check</span> →{" "}
-                <strong className="text-zinc-100">3.</strong> Apply a 1-click relational fix.
+                <strong className="text-zinc-100">1.</strong> Inject a conflicting draft (or edit any Year/Location/Tag inline below) →{" "}
+                <strong className="text-zinc-100">2.</strong> Click{" "}
+                <span className="text-amber-300 font-medium">Check Canon</span> →{" "}
+                <strong className="text-zinc-100">3.</strong> Apply a 1-click fix or record an Intentional Exception.
               </p>
             </div>
 
@@ -615,6 +805,142 @@ export function WorldWorkspace({
                 Reset My Sandbox
               </button>
             </div>
+          </div>
+
+          {/* Inline Editable Live Sandbox (kills "scripted toy" doubt) */}
+          <div className="rounded-xl border border-sky-500/30 bg-sky-950/15 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-sky-300">
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Live Sandbox Editor — Edit Arbitrary Facts &amp; Recompile in PostgreSQL 17
+              </div>
+              <span className="text-[11px] text-zinc-400">
+                Try Year <code className="text-sky-200">405</code> vs <code className="text-sky-200">401</code>, Year <code className="text-sky-200">100</code> (unbuilt), or toggle <code className="text-sky-200">artillery</code> tag
+              </span>
+            </div>
+
+            {editableDemoDrafts.length === 0 ? (
+              <p className="text-xs text-zinc-400">
+                Click <strong className="text-zinc-200">Inject #1: Ashfield Paradox</strong> above (or add a draft event) to unlock inline Year, Location, Flashback, and Vow Tag editing on your isolated sandbox copy.
+              </p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-12 items-end">
+                <div className="md:col-span-3">
+                  <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">
+                    Draft Event
+                  </label>
+                  <select
+                    value={sandboxEventId}
+                    onChange={(e) => setSelectedSandboxId(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                  >
+                    {editableDemoDrafts.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">
+                    Event Year ({bundle.world.era_label})
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={9999}
+                    value={sandboxYear}
+                    onChange={(e) => updateActiveSandboxField({ year: e.target.value })}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-3">
+                  <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">
+                    Location
+                  </label>
+                  <select
+                    value={sandboxLocationId}
+                    onChange={(e) => updateActiveSandboxField({ location_id: e.target.value })}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                  >
+                    <option value="">No specific location</option>
+                    {bundle.locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name}
+                        {loc.founded_year ? ` (f.${loc.founded_year})` : ""}
+                        {loc.destroyed_year ? ` (razed ${loc.destroyed_year})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={sandboxFlashback}
+                      onChange={(e) => updateActiveSandboxField({ is_flashback: e.target.checked })}
+                      className="rounded border-zinc-600 bg-zinc-950 accent-sky-500"
+                    />
+                    Flashback
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSaveSandboxDraft(true)}
+                    disabled={busyAction !== null}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50 transition cursor-pointer"
+                  >
+                    {busyAction === "sandbox-save" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <SearchCheck className="h-3.5 w-3.5" />
+                    )}
+                    Save &amp; Check Canon
+                  </button>
+                </div>
+
+                <div className="md:col-span-12 flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-mono uppercase text-zinc-500 mr-1">
+                    Event Tags (Vow Rules):
+                  </span>
+                  {COMMON_EVENT_TAGS.map((tag) => {
+                    const active = sandboxTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleSandboxTag(tag)}
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition cursor-pointer ${
+                          active
+                            ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
+                            : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-500"
+                        }`}
+                      >
+                        {active ? "✓ " : "+ "}
+                        {tag}
+                      </button>
+                    );
+                  })}
+                  <input
+                    type="text"
+                    value={sandboxCustomTag}
+                    onChange={(e) => setSandboxCustomTag(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && sandboxCustomTag.trim()) {
+                        e.preventDefault();
+                        toggleSandboxTag(sandboxCustomTag);
+                        setSandboxCustomTag("");
+                      }
+                    }}
+                    placeholder="+ custom tag (Enter)"
+                    className="rounded-full border border-zinc-700 bg-zinc-950 px-2.5 py-0.5 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none w-36"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Live RLS Spoiler Shield Split Preview */}
@@ -693,9 +1019,15 @@ export function WorldWorkspace({
                 </strong>
                 .
               </p>
-              <p className="mt-1 font-mono text-[10px] text-zinc-500">
-                GET /api/demo/world?view=public → is_published = true enforced in Postgres 17
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[10px] text-zinc-500">
+                  GET /api/demo/world?view=public → is_published = true enforced in Postgres 17
+                </p>
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                  <ShieldCheck className="h-2.5 w-2.5" />
+                  Timeline &amp; Vow Checked
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -753,9 +1085,11 @@ export function WorldWorkspace({
                 <span className="text-xs font-normal text-zinc-400">
                   {lastRun.bedrockStatus === "ok"
                     ? "narrative"
-                    : lastRun.bedrockStatus === "skipped_unconfigured"
-                      ? "unconfigured"
-                      : "degraded"}
+                    : lastRun.bedrockStatus === "circuit_open"
+                      ? "paused (0ms)"
+                      : lastRun.bedrockStatus === "skipped_unconfigured"
+                        ? "disabled"
+                        : "restricted"}
                 </span>
               </span>
               <span className="font-mono text-xs text-amber-300">
@@ -827,40 +1161,62 @@ export function WorldWorkspace({
       {/* TAB 1: CANON LINTER */}
       {activeTab === "linter" && (
         <div className="space-y-5">
-          {/* Transparent Bedrock Degraded Pill (when findings exist but Layer 2 degraded) */}
-          {openChecks.length > 0 && isBedrockDegraded && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
-                <span>
-                  <strong>Layer 1 SQL Compiler: Live ($0)</strong> ·{" "}
-                  <strong>Layer 2 Amazon Nova Semantic Audit:</strong> Code &amp; Zod Tool
-                  Schema Ready (Paused — AWS Account Bedrock Authorization Pending,{" "}
-                  <code className="text-amber-200">{lastRun?.bedrockStatus}</code>).
+          {/* Independent Layer Status & Exception Summary Header */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-zinc-100">
+                <span className={openChecks.length > 0 ? "text-red-300" : "text-emerald-300"}>
+                  {openChecks.length} unresolved error{openChecks.length === 1 ? "" : "s"}
+                </span>
+                <span className="text-zinc-600">·</span>
+                <span className="text-sky-300">
+                  {exceptionChecks.length} intentional exception
+                  {exceptionChecks.length === 1 ? "" : "s"}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowPayloadDrawer(true)}
-                className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] text-amber-200 hover:bg-amber-500/25 transition cursor-pointer"
-              >
-                Inspect Tool Schema &amp; Sample Output
-              </button>
+              <div className="space-y-0.5 text-xs font-mono">
+                <div className="text-emerald-300/90">
+                  ✓ Timeline, Location &amp; Sworn-Vow Checks{" "}
+                  {lastRun
+                    ? `Completed (PostgreSQL 17 · 0 LLM tokens · ${lastRun.sqlLatencyMs} ms)`
+                    : "Ready (PostgreSQL 17 RPC · CANON-001 to CANON-005 · 0 LLM tokens)"}
+                </div>
+                {lastRun?.bedrockStatus === "ok" ? (
+                  <div className="text-emerald-300/90">
+                    ✓ Deep Prose Review Completed (Amazon Nova Converse ·{" "}
+                    {lastRun.bedrockLatencyMs} ms)
+                  </div>
+                ) : (
+                  <div className="text-zinc-400">
+                    — Deep Prose Review Unavailable (Amazon Nova Converse implemented; model
+                    invocation restricted on this AWS deployment)
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+
+            <button
+              type="button"
+              onClick={() => setShowPayloadDrawer((v) => !v)}
+              className="inline-flex items-center gap-1.5 self-start lg:self-center rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-200 transition cursor-pointer"
+            >
+              <Code2 className="h-3.5 w-3.5 text-amber-400" />
+              Inspect Nova Converse Tool Schema
+            </button>
+          </div>
 
           {openChecks.length === 0 ? (
             hasUncheckedChanges || (draftEvents.length > 0 && !lastRun) ? (
               <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-8 text-center">
                 <AlertTriangle className="mx-auto h-10 w-10 text-amber-400" />
                 <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
-                  Unchecked Drafts Pending — Run Hybrid Canon Check
+                  Unchecked Drafts Pending — Click Check Canon
                 </h2>
                 <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
                   You have {draftEvents.length} unpublished draft event
                   {draftEvents.length === 1 ? "" : "s"} or recent edits that have not been
-                  linted yet. Run the Hybrid Canon Check to verify timeline math and narrative
-                  continuity.
+                  checked yet. Run Check Canon to execute all 5 deterministic PostgreSQL 17
+                  rules (timelines, locations, and sworn vows).
                 </p>
                 <button
                   type="button"
@@ -869,35 +1225,27 @@ export function WorldWorkspace({
                   className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-60 transition cursor-pointer"
                 >
                   <SearchCheck className="h-4 w-4" />
-                  Run Hybrid Canon Check Now
+                  Check Canon Now
                 </button>
               </div>
             ) : isBedrockDegraded ? (
-              <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-8 text-center">
-                <ShieldAlert className="mx-auto h-10 w-10 text-amber-400" />
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
+                <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
                 <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
-                  Layer 1 SQL Passed ($0) · Layer 2 Amazon Nova Degraded
+                  0 Unresolved Errors
+                  {exceptionChecks.length > 0
+                    ? ` · ${exceptionChecks.length} Intentional Exception${exceptionChecks.length === 1 ? "" : "s"}`
+                    : ""}
                 </h2>
                 <p className="mx-auto mt-1 max-w-2xl text-sm text-zinc-400">
-                  0 deterministic timeline, lifespan, founding-year, or destroyed-location
-                  paradoxes found across {bundle.events.length} events in{" "}
+                  All 5 deterministic PostgreSQL 17 rules (lifespans, founding/destruction
+                  years, and sworn vows) passed across {bundle.events.length} events in{" "}
                   <span className="font-mono text-sky-300">
                     {lastRun?.sqlLatencyMs ?? 0} ms
-                  </span>
-                  . Layer 2 semantic oath/rivalry audit returned{" "}
-                  <code className="text-amber-300">{lastRun?.bedrockStatus}</code> (AWS
-                  account Bedrock model authorization pending).
+                  </span>{" "}
+                  for 0 LLM tokens. Optional Amazon Nova deep prose review is currently
+                  paused on this AWS deployment.
                 </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowPayloadDrawer(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition cursor-pointer"
-                  >
-                    <Code2 className="h-3.5 w-3.5" />
-                    Inspect Compiler Payload &amp; Sample Nova Output
-                  </button>
-                </div>
               </div>
             ) : (
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
@@ -907,10 +1255,10 @@ export function WorldWorkspace({
                 </h2>
                 <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
                   {lastRun
-                    ? `Both Layer 1 PostgreSQL 17 SQL (${lastRun.sqlLatencyMs}ms) and Layer 2 Amazon Nova (${lastRun.bedrockLatencyMs}ms) found 0 contradictions across ${bundle.events.length} events.`
+                    ? `PostgreSQL 17 SQL (${lastRun.sqlLatencyMs}ms) and Amazon Nova (${lastRun.bedrockLatencyMs}ms) found 0 contradictions across ${bundle.events.length} events.`
                     : `Clean seeded baseline: ${bundle.events.length} published canon events and ${bundle.characters.length} characters with 0 open contradictions.`}
                   {mode === "demo" && !lastRun
-                    ? ' Click "Inject #1: Ashfield Paradox" above and run Canon Check to watch the continuity compiler catch impossible timeline math.'
+                    ? ' Click "Inject #1: Ashfield Paradox" above and click Check Canon to watch PostgreSQL 17 catch both a dead commander (CANON-001) and a broken Bloodless Oath (CANON-005).'
                     : ""}
                 </p>
               </div>
@@ -919,105 +1267,172 @@ export function WorldWorkspace({
             <div className="space-y-4">
               {openChecks.map((finding) => {
                 const isSql = finding.source === "sql_deterministic";
-                const isCritical = finding.severity === "critical";
-                const isSeededEvent =
-                  mode === "demo" && isSeededDemoEventId(finding.event_id);
+                const ruleId = getCanonRuleId(finding.contradiction_type, finding.source);
+                const targetEventId =
+                  finding.suggested_fix_payload?.event_id ?? finding.event_id;
+                const isProtectedSeed =
+                  mode === "demo" && isSeededDemoEventId(targetEventId);
+                const linkedEvent = targetEventId ? eventById.get(targetEventId) : null;
+                const linkedChar = finding.character_id
+                  ? charById.get(finding.character_id)
+                  : null;
+                const linkedLoc = linkedEvent?.location_id
+                  ? locationById.get(linkedEvent.location_id)
+                  : null;
+
+                // Build explicit Established Canon Record vs Draft Event Record comparison
+                let canonRecordSummary = "Established world canon";
+                if (linkedChar) {
+                  if (finding.contradiction_type === "sworn_vow_conflict") {
+                    canonRecordSummary = `${linkedChar.name} · vow_forbids = "${linkedChar.vow_forbids ?? "artillery"}"`;
+                  } else if (linkedChar.death_year) {
+                    canonRecordSummary = `${linkedChar.name} · birth_year = ${linkedChar.birth_year ?? "?"} · death_year = ${linkedChar.death_year}`;
+                  } else {
+                    canonRecordSummary = `${linkedChar.name} · birth_year = ${linkedChar.birth_year ?? "?"} · status = ${linkedChar.status}`;
+                  }
+                } else if (linkedLoc) {
+                  canonRecordSummary = `${linkedLoc.name} · founded = ${linkedLoc.founded_year ?? "?"} · destroyed = ${linkedLoc.destroyed_year ?? "Active"}`;
+                }
+
+                const draftRecordSummary = linkedEvent
+                  ? `${linkedEvent.title} · year = ${linkedEvent.year}${linkedLoc ? ` · location = ${linkedLoc.name}` : ""}${linkedEvent.event_tags && linkedEvent.event_tags.length > 0 ? ` · tags = [${linkedEvent.event_tags.join(", ")}]` : ""}`
+                  : finding.evidence;
+
+                const isExceptionFormOpen = exceptionTargetId === finding.id;
 
                 return (
                   <div
                     key={finding.id}
-                    className={`rounded-2xl border p-5 ${
-                      isCritical
-                        ? "border-red-500/40 bg-red-950/20"
+                    className={`rounded-2xl border p-5 space-y-4 ${
+                      finding.severity === "critical"
+                        ? "border-red-500/40 bg-red-950/15"
                         : "border-amber-500/40 bg-amber-950/15"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-mono uppercase ${
-                            isCritical
-                              ? "bg-red-500/20 text-red-300 border border-red-500/40"
-                              : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                          }`}
-                        >
-                          <ShieldAlert className="h-3 w-3" />
-                          {finding.severity} · {finding.contradiction_type.replaceAll("_", " ")}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-mono ${
-                            isSql
-                              ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-                              : "bg-purple-500/15 text-purple-300 border border-purple-500/30"
-                          }`}
-                        >
-                          {isSql ? (
-                            <Database className="h-3 w-3" />
-                          ) : (
-                            <Cpu className="h-3 w-3" />
-                          )}
-                          {isSql
-                            ? "Layer 1: PostgreSQL 17 SQL RPC ($0)"
-                            : `Layer 2: Amazon Nova (${finding.model_id})`}
-                        </span>
-                        {isSeededEvent && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
-                            <Lock className="h-3 w-3" />
-                            Seeded Canon Protected
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                            {ruleId}
                           </span>
-                        )}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-mono font-medium ${
+                              isSql
+                                ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                                : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                            }`}
+                          >
+                            {isSql ? (
+                              <Database className="h-3 w-3" />
+                            ) : (
+                              <Cpu className="h-3 w-3" />
+                            )}
+                            {isSql
+                              ? "PostgreSQL 17 RPC · $0"
+                              : `Amazon Nova Converse (${finding.model_id})`}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-mono uppercase ${
+                              finding.severity === "critical"
+                                ? "bg-red-500/20 text-red-300"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {finding.severity}
+                          </span>
+                          <span className="font-mono text-[11px] text-zinc-500">
+                            {finding.contradiction_type}
+                          </span>
+                        </div>
+                        <h3 className="font-serif text-xl font-semibold text-zinc-100">
+                          {finding.title}
+                        </h3>
                       </div>
                     </div>
 
-                    <h3 className="mt-3 font-serif text-xl font-semibold text-zinc-100">
-                      {finding.title}
-                    </h3>
-                    <p className="mt-1.5 text-sm text-zinc-300 leading-relaxed">
+                    <p className="text-sm text-zinc-300 leading-relaxed">
                       {finding.explanation}
                     </p>
 
-                    {finding.evidence && (
-                      <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-950/80 px-3 py-2 font-mono text-xs text-zinc-400">
-                        Evidence: {finding.evidence}
+                    {/* Side-by-Side Conflicting Records Diagnostic */}
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
+                          Established Canon Record
+                        </div>
+                        <div className="mt-1 font-mono text-xs text-zinc-200">
+                          {canonRecordSummary}
+                        </div>
                       </div>
-                    )}
+                      <div className="rounded-lg border border-red-500/30 bg-zinc-950/70 px-3 py-2">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-red-300">
+                          Conflicting Draft Record
+                        </div>
+                        <div className="mt-1 font-mono text-xs text-zinc-200">
+                          {draftRecordSummary}
+                        </div>
+                      </div>
+                    </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {finding.suggested_fix_action !== "dismiss" && !isSeededEvent && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleResolveFinding(finding, "apply_suggested")
-                          }
-                          disabled={busyAction !== null}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
-                        >
-                          {busyAction === `resolve:${finding.id}:apply_suggested` ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Wrench className="h-3.5 w-3.5" />
-                          )}
-                          {finding.suggested_fix_label}
-                        </button>
-                      )}
+                    {/* 1-Click Fix + Intentional Exception Actions */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!isProtectedSeed &&
+                        finding.suggested_fix_action !== "dismiss" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleResolveFinding(finding, "apply_suggested")
+                            }
+                            disabled={busyAction !== null}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            {busyAction ===
+                            `resolve:${finding.id}:apply_suggested` ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Wrench className="h-3.5 w-3.5" />
+                            )}
+                            1-Click Fix: {finding.suggested_fix_label}
+                          </button>
+                        )}
 
-                      {finding.event_id &&
-                        !isSeededEvent &&
-                        finding.suggested_fix_action !== "mark_flashback" && (
+                      {!isProtectedSeed &&
+                        finding.suggested_fix_payload?.alt_mark_flashback && (
                           <button
                             type="button"
                             onClick={() =>
                               handleResolveFinding(finding, "mark_flashback")
                             }
                             disabled={busyAction !== null}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-amber-500/50 disabled:opacity-50 transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 transition cursor-pointer"
                           >
-                            <History className="h-3.5 w-3.5" />
-                            Mark Event as Flashback
+                            <History className="h-3.5 w-3.5 text-amber-400" />
+                            Mark as Flashback
                           </button>
                         )}
 
-                      {finding.event_id && !isSeededEvent && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isExceptionFormOpen) {
+                            setExceptionTargetId(null);
+                          } else {
+                            setExceptionTargetId(finding.id);
+                            setExceptionReason(
+                              finding.contradiction_type === "sworn_vow_conflict"
+                                ? "deliberate_oath_break"
+                                : "ghost_resurrection"
+                            );
+                          }
+                        }}
+                        disabled={busyAction !== null}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 transition cursor-pointer"
+                      >
+                        <BookmarkCheck className="h-3.5 w-3.5 text-sky-300" />
+                        Intentional Exception
+                      </button>
+
+                      {!isProtectedSeed && targetEventId && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1034,27 +1449,136 @@ export function WorldWorkspace({
                         type="button"
                         onClick={() => handleResolveFinding(finding, "dismiss")}
                         disabled={busyAction !== null}
-                        className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
                       >
                         Dismiss
                       </button>
                     </div>
+
+                    {/* Inline Intentional Exception Form */}
+                    {isExceptionFormOpen && (
+                      <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-3.5 space-y-3">
+                        <div className="text-xs font-semibold text-sky-200">
+                          Honor Creative Intent — Record Intentional Narrative Exception
+                        </div>
+                        <div className="grid gap-2.5 sm:grid-cols-12">
+                          <div className="sm:col-span-4">
+                            <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">
+                              Exception Type
+                            </label>
+                            <select
+                              value={exceptionReason}
+                              onChange={(e) =>
+                                setExceptionReason(e.target.value as ExceptionReason)
+                              }
+                              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                            >
+                              {Object.entries(EXCEPTION_REASON_LABELS).map(
+                                ([val, label]) => (
+                                  <option key={val} value={val}>
+                                    {label}
+                                  </option>
+                                )
+                              )}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-6">
+                            <label className="block text-[10px] font-mono uppercase text-zinc-400 mb-1">
+                              Author Note (optional, max 200 chars)
+                            </label>
+                            <input
+                              type="text"
+                              maxLength={200}
+                              value={exceptionNote}
+                              onChange={(e) => setExceptionNote(e.target.value)}
+                              placeholder="e.g., Varyn returns as an apparition haunting Ashfield"
+                              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-2 flex items-end">
+                            <button
+                              type="button"
+                              onClick={() => handleRecordException(finding)}
+                              disabled={busyAction !== null}
+                              className="w-full inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-sky-400 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {busyAction === `exception:${finding.id}` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <BookmarkCheck className="h-3.5 w-3.5" />
+                              )}
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* Collapsible Inspect Compiler Payload Drawer */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40">
+          {/* Acknowledged Intentional Author Exceptions */}
+          {exceptionChecks.length > 0 && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-950/15 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-sky-300">
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  Acknowledged Intentional Exceptions ({exceptionChecks.length})
+                </div>
+                <span className="text-[11px] text-zinc-400">
+                  Preserved across future Canon Checks
+                </span>
+              </div>
+              <div className="space-y-2">
+                {exceptionChecks.map((item) => {
+                  const reasonKey =
+                    item.exception_reason ??
+                    item.suggested_fix_payload?.exception_reason ??
+                    "ghost_resurrection";
+                  const note =
+                    item.exception_note ??
+                    item.suggested_fix_payload?.exception_note ??
+                    null;
+                  const ruleId = getCanonRuleId(item.contradiction_type, item.source);
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-sky-500/20 bg-zinc-950/60 px-3 py-2.5 text-xs space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                            {ruleId}
+                          </span>
+                          <span className="font-medium text-zinc-200">{item.title}</span>
+                        </div>
+                        <span className="rounded-full border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] text-sky-200">
+                          {EXCEPTION_REASON_LABELS[reasonKey] ?? reasonKey}
+                        </span>
+                      </div>
+                      {note && (
+                        <p className="text-zinc-400 italic">Author note: &ldquo;{note}&rdquo;</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Collapsible "Inspect Nova Converse Tool Schema & Live SQL Output" Drawer */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 overflow-hidden">
             <button
               type="button"
-              onClick={() => setShowPayloadDrawer((prev) => !prev)}
-              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-mono text-zinc-300 hover:text-amber-200 transition cursor-pointer"
+              onClick={() => setShowPayloadDrawer((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-mono text-zinc-300 hover:bg-zinc-900/70 transition cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
                 <Code2 className="h-4 w-4 text-amber-400" />
-                Inspect Compiler Payload (Layer 1 SQL RPC + Layer 2 Amazon Nova Tool Contract)
+                Inspect Nova Converse Tool Schema &amp; Live SQL Output (PostgreSQL 17 +
+                Bedrock Zod Contract)
               </span>
               {showPayloadDrawer ? (
                 <ChevronUp className="h-4 w-4 text-zinc-500" />
@@ -1065,27 +1589,30 @@ export function WorldWorkspace({
 
             {showPayloadDrawer && (
               <div className="border-t border-zinc-800 p-4 space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="space-y-1.5">
                     <div className="text-[11px] font-mono uppercase tracking-wider text-sky-300">
-                      Layer 1 · PostgreSQL 17 RPC Output (check_deterministic_canon)
+                      Layer 1 · Live PostgreSQL 17 RPC Output (CANON-001..005 · $0)
                     </div>
-                    <pre className="max-h-60 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+                    <pre className="max-h-64 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
                       {JSON.stringify(
                         lastRun
                           ? {
+                              rpc: "public.check_deterministic_canon(p_world_id, p_demo_session_id)",
                               sqlLatencyMs: lastRun.sqlLatencyMs,
-                              sqlCount: lastRun.sqlCount,
+                              findingsCount: lastRun.sqlCount,
                               findings: lastRun.sqlFindingsRaw,
                             }
                           : {
-                              status: "Run Hybrid Canon Check to inspect live SQL RPC output",
-                              checks: [
-                                "posthumous_participation",
-                                "pre_birth_participation",
-                                "destroyed_location_conflict",
-                                "unbuilt_location_conflict",
+                              rpc: "public.check_deterministic_canon(p_world_id, p_demo_session_id)",
+                              rules: [
+                                "CANON-001: posthumous_participation",
+                                "CANON-002: pre_birth_participation",
+                                "CANON-003: destroyed_location_conflict",
+                                "CANON-004: unbuilt_location_conflict",
+                                "CANON-005: sworn_vow_conflict",
                               ],
+                              status: "Click Check Canon to inspect live SQL RPC output",
                             },
                         null,
                         2
@@ -1093,22 +1620,26 @@ export function WorldWorkspace({
                     </pre>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-purple-300">
-                      Layer 2 · Amazon Nova Converse Tool Contract (Zod-Validated)
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                      Layer 2 · Amazon Nova Converse Tool Contract (Zod Validated)
                     </div>
-                    <pre className="max-h-60 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+                    <pre className="max-h-64 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
                       {JSON.stringify(
                         {
+                          modelId:
+                            lastRun?.bedrockToolContract?.modelId ??
+                            "global.amazon.nova-2-lite-v1:0",
+                          region: lastRun?.bedrockToolContract?.region ?? "us-east-1",
+                          toolName:
+                            lastRun?.bedrockToolContract?.toolName ??
+                            "report_canon_contradictions",
                           bedrockStatus: lastRun?.bedrockStatus ?? "not_run_yet",
-                          bedrockLatencyMs: lastRun?.bedrockLatencyMs ?? null,
-                          bedrockMessage: lastRun?.bedrockMessage ?? null,
-                          contract: lastRun?.bedrockToolContract ?? {
-                            toolName: "report_canon_contradictions",
-                            modelId: "global.amazon.nova-2-lite-v1:0",
-                            zodValidated: false,
-                            requiredFields: [
-                              "event_id",
+                          bedrockLatencyMs: lastRun?.bedrockLatencyMs ?? 0,
+                          zodValidated:
+                            lastRun?.bedrockToolContract?.zodValidated ?? false,
+                          requiredFields:
+                            lastRun?.bedrockToolContract?.requiredFields ?? [
                               "severity",
                               "contradiction_type",
                               "title",
@@ -1117,7 +1648,16 @@ export function WorldWorkspace({
                               "suggested_fix_action",
                               "suggested_fix_label",
                             ],
-                          },
+                          contradictionTypes:
+                            lastRun?.bedrockToolContract?.contradictionTypes ?? [
+                              "oath_violation",
+                              "allegiance_conflict",
+                              "relationship_conflict",
+                              "location_state_conflict",
+                              "chronology_logic",
+                              "character_voice_conflict",
+                            ],
+                          unitTests: "npm test -> src/lib/__tests__/canon-linter.test.mjs",
                         },
                         null,
                         2
@@ -1126,57 +1666,22 @@ export function WorldWorkspace({
                   </div>
                 </div>
 
-                {/* Clearly Labeled Simulated Preview Toggle when Bedrock is not live */}
-                {(!lastRun || lastRun.bedrockStatus !== "ok") && (
-                  <div className="rounded-xl border border-purple-500/30 bg-purple-950/15 p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-mono text-purple-200">
-                          Want to see what Layer 2 catches when Bedrock is authorized?
-                        </div>
-                        <p className="text-[11px] text-zinc-400">
-                          This toggle displays a static sample matching our exact{" "}
-                          <code>report_canon_contradictions</code> Zod schema—never mixed into
-                          live database findings.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowSimulatedNova((prev) => !prev)}
-                        className="rounded-lg border border-purple-400/40 bg-purple-500/20 px-3 py-1.5 text-xs font-semibold text-purple-100 hover:bg-purple-500/30 transition cursor-pointer"
-                      >
-                        {showSimulatedNova
-                          ? "Hide Sample Nova Output"
-                          : "Preview Sample Nova Output (Simulated — Live Bedrock Pending)"}
-                      </button>
-                    </div>
-
-                    {showSimulatedNova && (
-                      <div className="rounded-xl border border-dashed border-purple-400/50 bg-zinc-950/90 p-4">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-                          <span className="rounded-full bg-purple-500/25 border border-purple-400/40 px-2.5 py-0.5 text-purple-200 uppercase">
-                            SIMULATED PREVIEW · LIVE BEDROCK PENDING
-                          </span>
-                          <span className="text-zinc-400">
-                            {SAMPLE_NOVA_FINDING.modelId} → {SAMPLE_NOVA_FINDING.toolName}
-                          </span>
-                        </div>
-                        <h4 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
-                          {SAMPLE_NOVA_FINDING.finding.title}
-                        </h4>
-                        <p className="mt-1 text-xs text-zinc-300 leading-relaxed">
-                          {SAMPLE_NOVA_FINDING.finding.explanation}
-                        </p>
-                        <div className="mt-2 rounded bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-400">
-                          Evidence: {SAMPLE_NOVA_FINDING.finding.evidence}
-                        </div>
-                        <div className="mt-2 font-mono text-[11px] text-emerald-300">
-                          Suggested 1-Click Fix: {SAMPLE_NOVA_FINDING.finding.suggested_fix_label}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
+                  <span>
+                    No simulated AI output is injected into the live UI. Mock fixtures for
+                    the Zod <code className="text-zinc-200">report_canon_contradictions</code>{" "}
+                    contract live strictly in the unit test suite.
+                  </span>
+                  <a
+                    href="https://github.com/suganthikannan093-hue/lorekeeper/blob/main/src/lib/__tests__/canon-linter.test.mjs"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-amber-300 hover:text-amber-200 underline"
+                  >
+                    View Unit Tests on GitHub
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
             )}
           </div>
@@ -1490,8 +1995,8 @@ export function WorldWorkspace({
           >
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-wider text-amber-300">
-                <Sparkles className="h-3 w-3" />
-                Prose → PostgreSQL → Hybrid Linter
+                <Terminal className="h-3 w-3" />
+                Prose → PostgreSQL → Continuity Compiler
               </div>
               <h2 className="mt-2 font-serif text-2xl font-semibold text-zinc-100">
                 Lint a Story Scene (Paste Prose)
@@ -1499,7 +2004,7 @@ export function WorldWorkspace({
               <p className="mt-1 text-xs text-zinc-400">
                 Write naturally like a novelist. LoreKeeper extracts the year, location, and
                 canonical characters into a private PostgreSQL draft and immediately runs the
-                Hybrid SQL + Bedrock Canon Check.
+                PostgreSQL 17 SQL + optional Amazon Nova Canon Check.
               </p>
             </div>
 
@@ -1545,7 +2050,7 @@ export function WorldWorkspace({
               ) : (
                 <SearchCheck className="h-4 w-4" />
               )}
-              Extract Entities &amp; Run Hybrid Canon Check
+              Extract Entities &amp; Check Canon
             </button>
           </form>
 

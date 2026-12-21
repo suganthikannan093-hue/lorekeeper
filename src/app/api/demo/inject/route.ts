@@ -72,32 +72,44 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const basePayload = {
+    const basePayload: Record<string, unknown> = {
       world_id: DEMO_WORLD_ID,
       owner_id: DEMO_OWNER_ID,
       ...scenario.event,
+      ...(demoSessionId ? { demo_session_id: demoSessionId } : {}),
     };
 
     let insertRes = await admin
       .from("events")
-      .insert(
-        (demoSessionId
-          ? { ...basePayload, demo_session_id: demoSessionId }
-          : basePayload) as Record<string, unknown>
-      )
+      .insert(basePayload)
       .select()
       .single();
 
-    if (
-      insertRes.error &&
-      demoSessionId &&
-      String(insertRes.error.message ?? "").toLowerCase().includes("demo_session_id")
-    ) {
-      insertRes = await admin
-        .from("events")
-        .insert(basePayload)
-        .select()
-        .single();
+    if (insertRes.error) {
+      const errMsg = String(insertRes.error.message ?? "").toLowerCase();
+      if (errMsg.includes("demo_session_id") || errMsg.includes("event_tags")) {
+        const retryPayload = { ...basePayload };
+        if (errMsg.includes("demo_session_id")) delete retryPayload.demo_session_id;
+        if (errMsg.includes("event_tags")) delete retryPayload.event_tags;
+        insertRes = await admin
+          .from("events")
+          .insert(retryPayload)
+          .select()
+          .single();
+
+        if (insertRes.error) {
+          const secondErr = String(insertRes.error.message ?? "").toLowerCase();
+          if (secondErr.includes("demo_session_id") || secondErr.includes("event_tags")) {
+            delete retryPayload.demo_session_id;
+            delete retryPayload.event_tags;
+            insertRes = await admin
+              .from("events")
+              .insert(retryPayload)
+              .select()
+              .single();
+          }
+        }
+      }
     }
 
     const newEvent = insertRes.data;

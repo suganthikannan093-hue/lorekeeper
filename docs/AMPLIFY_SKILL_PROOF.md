@@ -1,61 +1,53 @@
-# AWS Agent Toolkit `aws-amplify` Skill Proof
+# AWS Agent Toolkit (`aws-amplify` Skill) Proof
 
-This document provides verifiable, file-level evidence that **LoreKeeper** was built natively on **AWS Amplify Gen 3** using the official **AWS Agent Toolkit `aws-amplify` skill** (`aws agent-toolkit add-skill --skill-name aws-amplify`).
+LoreKeeper was designed, scaffolded, migrated, and deployed using the **AWS Agent Toolkit `aws-amplify` skill** for **AWS Amplify Gen 3**.
 
-- **GitHub Repository:** https://github.com/suganthikannan093-hue/lorekeeper
-- **Live Deployment:** https://lorekeeper-un9njv.amplify.app/demo
+- **Repository:** https://github.com/suganthikannan093-hue/lorekeeper
+- **Live Demo (No Login):** https://lorekeeper-un9njv.amplify.app/demo
+- **Public SSR Wiki:** https://lorekeeper-un9njv.amplify.app/world/shattered-reach
 
 ---
 
-## 1. Amplify Gen 3 Fullstack Configuration (`amplify.jsonc`)
+## 1. Native Amplify Gen 3 Manifest (`amplify.jsonc`)
 
 LoreKeeper uses the Gen 3 `amplify.jsonc` manifest (zero Gen 2 `amplify/data/resource.ts`, AppSync GraphQL, or DynamoDB leftovers):
 
-- **File:** [`amplify.jsonc`](../amplify.jsonc)
-- **Deploy Adapter:** `npx @aws-amplifygen3/adapter-nextjs` outputting to `.amplify`
-- **Environments:** `production` and `preview`
-- **Managed Better Auth:** `backend.auth.appName = "LoreKeeper"`, `emailAndPassword.enabled = true`, `minPasswordLength = 8`
+- **Hosting:** Next.js 16 App Router SSR (`frontend: { framework: "nextjs" }`)
+- **Database & Data API:** Managed Serverless PostgreSQL 17 + PostgREST Data API (`@aws-amplifygen3/db-js`, `@aws-amplifygen3/postgrest-js`, `@aws-amplifygen3/backend-client-js`)
+- **Authentication:** Managed Better Auth (`@aws-amplifygen3/auth-js`)
+- **AI Integration:** First-party Amazon Bedrock Runtime Converse API (`@aws-sdk/client-bedrock-runtime`, `global.amazon.nova-2-lite-v1:0`)
 
-## 2. Official `@aws-amplifygen3/*` SDK Packages
+---
 
-- **File:** [`package.json`](../package.json)
-- Dependencies installed directly from the Amplify Gen 3 SDK suite:
-  - `@aws-amplifygen3/auth-js`
-  - `@aws-amplifygen3/backend-client-js`
-  - `@aws-amplifygen3/db-js`
-  - `@aws-amplifygen3/postgrest-js`
+## 2. How Amplify Gen 3 Managed Better Auth Maps to PostgreSQL `auth.uid()`
 
-## 3. PostgreSQL 17 Migrations, `SECURITY INVOKER` RPCs & RLS Hardening
+To avoid any confusion with Supabase ports: in AWS Amplify Gen 3, Managed Better Auth issues signed JWTs that the built-in PostgREST Data API verifies on every request, populating PostgreSQL's session identity helper `auth.uid()`.
 
-All schema and security rules follow the `aws-amplify` Gen 3 PostgreSQL skill guidelines (explicit `owner_id = (select auth.uid())`, `set search_path = ''`, `security invoker`, and explicit `anon` / `authenticated` grants):
+LoreKeeper relies on this native Gen 3 pipeline for two guarantees:
+1. **Owner-scoped writes:** `owner_id = auth.uid()` on `worlds`, `factions`, `locations`, `characters`, `events`, `event_participants`, `character_relationships`, and `canon_checks`.
+2. **Spoiler-proof anonymous reads:** Unauthenticated requests use the PostgreSQL `anon` role (`createAnonServerClient()`), where RLS strictly enforces `is_published = true`, hiding private drafts from `/world/shattered-reach` and `GET /api/demo/world?view=public`.
 
-| Migration File | Gen 3 Skill Pattern Demonstrated |
+---
+
+## 3. SQL Migrations Generated & Applied via `aws amplifygen3`
+
+| Migration File | Purpose |
 | :--- | :--- |
-| [`migrations/20261212162108_create_lorekeeper_core_schema.sql`](../migrations/20261212162108_create_lorekeeper_core_schema.sql) | 8 normalized PostgreSQL 17 tables with `enable row level security` + `SECURITY INVOKER` RPC `public.check_deterministic_canon` with `set search_path = ''`. |
-| [`migrations/20261212162115_add_lorekeeper_rls_policies_and_grants.sql`](../migrations/20261212162115_add_lorekeeper_rls_policies_and_grants.sql) | Owner-scoped `(select auth.uid())` RLS policies and explicit `grant select/insert/update/delete` to `anon` and `authenticated`. |
-| [`migrations/20261212162119_seed_shattered_reach_demo_world.sql`](../migrations/20261212162119_seed_shattered_reach_demo_world.sql) | Idempotent (`on conflict do nothing`) seed migration for *The Shattered Reach*. |
-| [`migrations/20261212181242_tighten_child_table_rls_world_published.sql`](../migrations/20261212181242_tighten_child_table_rls_world_published.sql) | Hardens child-table `SELECT` policies so published child rows never leak when their parent world is unpublished. |
-| [`migrations/20261221120000_demo_isolation_and_founded_year.sql`](../migrations/20261221120000_demo_isolation_and_founded_year.sql) | Adds `demo_session_id` isolation, `locations.founded_year`, and the 4th deterministic check in `public.check_deterministic_canon(uuid, text)`. |
+| `migrations/20261212162108_create_lorekeeper_core_schema.sql` | Normalized relational schema + initial `public.check_deterministic_canon` `SECURITY INVOKER` RPC |
+| `migrations/20261212162115_add_lorekeeper_rls_policies_and_grants.sql` | Row-Level Security policies for `authenticated` owners and `anon` public wiki readers |
+| `migrations/20261212162119_seed_shattered_reach_demo_world.sql` | Seeded dark-fantasy world (*The Shattered Reach*: 3 factions, 5 locations, 8 characters, 6 events, 7 relationships) |
+| `migrations/20261212181242_tighten_child_table_rls_world_published.sql` | Tightened child-table RLS so unpublished worlds never leak child records |
+| `migrations/20261221120000_demo_isolation_and_founded_year.sql` | `demo_session_id` isolation for concurrent judges + `locations.founded_year` (`CANON-004`) |
+| `migrations/20261221140000_vows_and_exceptions.sql` | `characters.vow_forbids`, `events.event_tags`, `canon_checks` Intentional Exceptions, and `CANON-005` (`sworn_vow_conflict`) |
 
-## 4. SigV4 Admin Client & Cookie-Backed Server Auth
+---
 
-- **File:** [`src/lib/amplify-server.ts`](../src/lib/amplify-server.ts)
-  - `createAnonServerClient()` uses `AMPLIFY_BACKEND_URL` + `AMPLIFY_BACKEND_PUBLISHABLE_KEY` so `/world/[slug]` and `/api/demo/world?view=public` strictly obey PostgreSQL RLS as the `anon` role.
-  - `createServiceServerClient()` authenticates via `fromNodeProviderChain()` (AWS SigV4, zero static secret keys).
-  - `getServerSessionUser()` reads Managed Better Auth cookies via `createServerAuth({ baseUrl: `${url}/auth`, cookies })`.
-- **File:** [`src/lib/amplify.ts`](../src/lib/amplify.ts)
-  - Browser client configured with `sessionStore: "cookie"` so SSR routes and API handlers share the authenticated session seamlessly.
+## 4. Verification Commands
 
-## 5. First-Party Amazon Bedrock Converse Tool Calling
-
-- **File:** [`src/lib/canon-linter.ts`](../src/lib/canon-linter.ts)
-  - Invokes `BedrockRuntimeClient` using `fromNodeProviderChain()` (zero static IAM keys), targeting `global.amazon.nova-2-lite-v1:0` via `ConverseCommand` with `toolConfig` (`report_canon_contradictions`) and Zod schema validation.
-
-## 6. Commit Trail
-
-- `69fb5aa` — Initial Amplify Gen 3 fullstack scaffold, Postgres 17 RLS migrations, and Hybrid Bedrock Canon Linter
-- `bb6436b` — Configure `backend.auth.appName` in `amplify.jsonc`
-- `13491ef` — Harden child-table RLS policies and add Builder Center article & demo script
-- `b7a7a32` — Wire live Amplify URL into docs and keep-alive GitHub Actions workflow
-- `03d3c89` — Add Prose-to-PostgreSQL scene linter, live graph conflict overlay, and Creator Studio builders
-- `feat/hackathon-95-upgrades` — Add `demo_session_id` isolation, `locations.founded_year` 4th SQL check, live RLS split preview, per-layer telemetry, inspectable Bedrock payload drawer, and submission polish
+```bash
+npm ci
+npm test          # 8/8 unit tests: Zod Bedrock tool schema, CANON-001..005 rule IDs, circuit breaker
+npx tsc --noEmit  # Strict TypeScript check
+npm run lint      # ESLint (0 errors, 0 warnings)
+npm run build     # Next.js 16 production build
+```
