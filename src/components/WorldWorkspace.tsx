@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
   BookOpen,
@@ -53,7 +52,8 @@ import {
   isSeededDemoEventId,
 } from "@/lib/demo-scenarios";
 import { WorldGraph } from "./WorldGraph";
-import { ProseFrontDoor } from "./ProseFrontDoor";
+import { DEFAULT_DEMO_PROSE, ProseFrontDoor } from "./ProseFrontDoor";
+import { syncProseAfterFix } from "@/lib/prose-extract";
 import { CustomRulesPanel } from "./CustomRulesPanel";
 import { WorldImportModal } from "./WorldImportModal";
 
@@ -162,6 +162,7 @@ export function WorldWorkspace({
   const [draftParticipants, setDraftParticipants] = useState<string[]>([]);
   const [proseText, setProseText] = useState("");
   const [lastProseEventId, setLastProseEventId] = useState<string | null>(null);
+  const [frontDoorProse, setFrontDoorProse] = useState<string>(DEFAULT_DEMO_PROSE);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   const SAMPLE_PROSE =
@@ -441,6 +442,33 @@ export function WorldWorkspace({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to apply fix");
       if (data.bundle) setBundle(data.bundle);
+      // Keep the prose front door in sync so recompiling prose never reintroduces a fixed bug
+      const resolvedAction =
+        action === "apply_suggested" ? finding.suggested_fix_action : action;
+      if (
+        resolvedAction === "move_event_year" &&
+        typeof finding.suggested_fix_payload?.new_year === "number"
+      ) {
+        setFrontDoorProse((prev) =>
+          syncProseAfterFix(prev, {
+            eraLabel: bundle.world.era_label,
+            newYear: finding.suggested_fix_payload?.new_year ?? null,
+          })
+        );
+      } else if (
+        resolvedAction === "remove_event_tag" &&
+        finding.suggested_fix_payload?.remove_tag
+      ) {
+        setFrontDoorProse((prev) =>
+          syncProseAfterFix(prev, {
+            removedTag: finding.suggested_fix_payload?.remove_tag ?? null,
+          })
+        );
+      } else if (resolvedAction === "mark_flashback") {
+        setFrontDoorProse((prev) =>
+          syncProseAfterFix(prev, { markFlashback: true })
+        );
+      }
       await refreshPublicRlsPreview();
       // Automatically recompile canon so counts and diagnostics refresh immediately
       const recheckRes = await fetch("/api/canon-check", {
@@ -539,6 +567,23 @@ export function WorldWorkspace({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update draft");
       if (data.bundle) setBundle(data.bundle);
+      if (!lastProseEventId || sandboxEventId === lastProseEventId) {
+        const prevTags = Array.isArray(activeSandboxEvent?.event_tags)
+          ? activeSandboxEvent.event_tags
+          : [];
+        const removedTags = prevTags.filter((t) => !sandboxTags.includes(t));
+        setFrontDoorProse((prev) => {
+          let synced = syncProseAfterFix(prev, {
+            eraLabel: bundle.world.era_label,
+            newYear: parsedYear,
+            markFlashback: sandboxFlashback,
+          });
+          for (const rt of removedTags) {
+            synced = syncProseAfterFix(synced, { removedTag: rt });
+          }
+          return synced;
+        });
+      }
       setHasUncheckedChanges(true);
       await refreshPublicRlsPreview();
 
@@ -591,6 +636,7 @@ export function WorldWorkspace({
       if (data.bundle) setBundle(data.bundle);
       setLastRun(null);
       setLastProseEventId(null);
+      setFrontDoorProse(DEFAULT_DEMO_PROSE);
       setHasUncheckedChanges(false);
       await refreshPublicRlsPreview();
       showToast(
@@ -890,14 +936,15 @@ export function WorldWorkspace({
 
         <div className="flex flex-wrap items-center gap-2">
           {bundle.world.is_published && (
-            <Link
+            <a
               href={`/world/${bundle.world.slug}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-500/50 hover:text-amber-200 transition"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:border-emerald-400/70 hover:bg-emerald-500/20 transition"
             >
               <BookOpen className="h-3.5 w-3.5" />
-              Public Wiki (SSR)
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </Link>
+              Open Public SSR Wiki ↗
+            </a>
           )}
           {mode === "creator" && (
             <button
@@ -930,7 +977,11 @@ export function WorldWorkspace({
         <div className="space-y-4">
           <ProseFrontDoor
             bundle={bundle}
+            prose={frontDoorProse}
+            onProseChange={setFrontDoorProse}
             busyAction={busyAction}
+            unresolvedErrors={openChecks.length}
+            intentionalExceptions={exceptionChecks.length}
             onCompileProse={handleFrontDoorCompileProse}
           />
 
@@ -1008,7 +1059,7 @@ export function WorldWorkspace({
 
             {editableDemoDrafts.length === 0 ? (
               <p className="text-xs text-zinc-400">
-                Click <strong className="text-zinc-200">Inject #1: Ashfield Paradox</strong> above (or add a draft event) to unlock inline Year, Location, Flashback, and Vow Tag editing on your isolated sandbox copy.
+                Click <strong className="text-zinc-200">Compile Prose &amp; Check Canon</strong> or <strong className="text-zinc-200">Sample #1: Ashfield Paradox</strong> above (or add a draft event) to unlock inline Year, Location, Flashback, and Vow Tag editing on your isolated sandbox copy.
               </p>
             ) : (
               <div className="grid gap-3 md:grid-cols-12 items-end">
@@ -1185,13 +1236,14 @@ export function WorldWorkspace({
                     />
                     Verify
                   </button>
-                  <Link
+                  <a
                     href={`/world/${bundle.world.slug}`}
-                    className="inline-flex items-center gap-1 text-[10px] text-emerald-200 underline hover:text-emerald-100"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-500/30 transition"
                   >
-                    Open Wiki
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </Link>
+                    Open Public SSR Wiki ↗
+                  </a>
                 </div>
               </div>
               <p className="mt-2 text-xs text-zinc-300">
@@ -1394,14 +1446,6 @@ export function WorldWorkspace({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowPayloadDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 self-start lg:self-center rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-200 transition cursor-pointer"
-            >
-              <Code2 className="h-3.5 w-3.5 text-amber-400" />
-              Inspect Nova Converse Tool Schema
-            </button>
           </div>
 
           {openChecks.length === 0 ? (
@@ -1427,14 +1471,30 @@ export function WorldWorkspace({
                   Check Canon Now
                 </button>
               </div>
+            ) : exceptionChecks.length > 0 ? (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-8 text-center">
+                <ShieldCheck className="mx-auto h-10 w-10 text-amber-400" />
+                <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
+                  0 Unresolved Contradictions · {exceptionChecks.length} Intentional Exception
+                  {exceptionChecks.length === 1 ? "" : "s"} Acknowledged
+                </h2>
+                <p className="mx-auto mt-1 max-w-2xl text-sm text-zinc-400">
+                  {exceptionChecks.length} finding
+                  {exceptionChecks.length === 1 ? " is" : "s are"} recorded as an intentional
+                  narrative exception rather than strict canon compliance. Remaining deterministic
+                  PostgreSQL 17 checks completed across {bundle.events.length} events in{" "}
+                  <span className="font-mono text-sky-300">
+                    {lastRun?.sqlLatencyMs ?? 0} ms
+                  </span>{" "}
+                  for 0 LLM tokens.{" "}
+                  {isBedrockDegraded ? BEDROCK_SKIPPED_MESSAGE : ""}
+                </p>
+              </div>
             ) : isBedrockDegraded ? (
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
                 <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
                 <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
-                  0 Unresolved Errors
-                  {exceptionChecks.length > 0
-                    ? ` · ${exceptionChecks.length} Intentional Exception${exceptionChecks.length === 1 ? "" : "s"}`
-                    : ""}
+                  All Deterministic Canon Checks Passed
                 </h2>
                 <p className="mx-auto mt-1 max-w-2xl text-sm text-zinc-400">
                   All 5 built-in PostgreSQL 17 rules plus{" "}
@@ -1451,7 +1511,7 @@ export function WorldWorkspace({
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
                 <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
                 <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
-                  Canon Continuity Verified
+                  All Deterministic Canon Checks Passed
                 </h2>
                 <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
                   {lastRun

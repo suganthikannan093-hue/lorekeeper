@@ -282,3 +282,61 @@ export function extractSceneFromProse(
     spans: resolveNonOverlappingSpans(spans),
   };
 }
+
+export interface ProseFixSyncInput {
+  eraLabel?: string;
+  newYear?: number | null;
+  removedTag?: string | null;
+  markFlashback?: boolean;
+}
+
+/**
+ * Synchronizes the chapter prose textarea after a 1-click fix or sandbox edit
+ * so recompiling the prose does not reintroduce the contradiction the author just fixed.
+ */
+export function syncProseAfterFix(
+  prose: string,
+  fix: ProseFixSyncInput
+): string {
+  let next = prose;
+
+  if (typeof fix.newYear === "number" && Number.isFinite(fix.newYear)) {
+    const eraEscaped = escapeRegExp(fix.eraLabel || "Year");
+    const yearWithPrefix = new RegExp(
+      `((?:year|${eraEscaped}|yr)\\s+)\\d{1,4}`,
+      "i"
+    );
+    if (yearWithPrefix.test(next)) {
+      next = next.replace(yearWithPrefix, `$1${fix.newYear}`);
+    } else if (/\bin\s+\d{3,4}\b/i.test(next)) {
+      next = next.replace(/(\bin\s+)\d{3,4}\b/i, `$1${fix.newYear}`);
+    }
+  }
+
+  if (fix.removedTag) {
+    const tag = fix.removedTag.trim().toLowerCase();
+    // Remove explicit hashtag form if present
+    next = next.replace(new RegExp(`\\s*#${escapeRegExp(tag)}\\b`, "gi"), "");
+
+    if (tag === "artillery") {
+      next = next
+        .replace(/\bdirects\s+the\s+cannons\b/gi, "observes the siege")
+        .replace(/\bartillery\s+/gi, "")
+        .replace(/\b(artillery|cannon|cannons|bombard|shelling|mortar|howitzer)\b/gi, "supply lines");
+    } else {
+      const matchedPattern = TAG_PATTERNS.find((p) => p.tag === tag);
+      if (matchedPattern) {
+        const rx = new RegExp(matchedPattern.regex.source, "gi");
+        next = next.replace(rx, "").replace(/\s{2,}/g, " ");
+      }
+    }
+  }
+
+  if (fix.markFlashback) {
+    if (!/\b(flashback|memory of|remembered|recalled|years earlier)\b/i.test(next)) {
+      next = `${next.trimEnd()} (Flashback)`;
+    }
+  }
+
+  return next.replace(/\s{2,}/g, " ").trim();
+}

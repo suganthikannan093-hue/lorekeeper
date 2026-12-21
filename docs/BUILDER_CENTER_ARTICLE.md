@@ -40,9 +40,15 @@ where e.world_id = p_world_id
 
 - **`CANON-CUSTOM` (Author-Defined Rules):** Five hardcoded rules make a clever demo; configurable rules make a compiler. Authors can define relational rules in `public.canon_rules`—such as *"Elder Mira cannot enter Ashfield Basin"*—and PostgreSQL 17 immediately compiles them alongside the 5 built-in checks.
 
+![LoreKeeper PostgreSQL 17 Continuity Diagnostics — CANON-001 & CANON-005](screenshots/demo-prose-diagnostics.png)
+*Live capture from `/demo`: PostgreSQL 17 flags `CANON-001` (posthumous commander) and `CANON-005` (broken Bloodless Oath) side-by-side with 1-click fixes in 36 ms for $0 LLM tokens.*
+
 ## Honoring Creative Intent: Intentional Narrative Exceptions
 
 A naive database validator treats every rule violation as a hard error. Real fiction has ghosts, flashbacks, unreliable narrators, and characters who deliberately break their oaths for dramatic payoff. Every diagnostic in LoreKeeper offers both a **1-Click Fix** (e.g., remove the `artillery` tag or move the event year) and an **Intentional Exception** flow (*Ghost / Resurrection*, *Flashback Framing*, *Deliberate Oath Break*, or *Unreliable Narrator*) that persists across future compiler runs.
+
+![Author-Defined CANON-CUSTOM Rule and Intentional Ghost Exception](screenshots/demo-custom-rule-exception.png)
+*Live capture from `/demo`: author-defined `CANON-CUSTOM` rules compile in the same PostgreSQL 17 RPC while Varyn's apparition is preserved as an acknowledged **Ghost / Resurrection** exception.*
 
 ## Row-Level Security as a Spoiler Shield
 
@@ -50,6 +56,9 @@ Serialized authors want to share a public wiki with readers without leaking upco
 
 - Creators query with their Amplify Gen 3 Better Auth JWT (`owner_id = (select auth.uid())`) and see private drafts + continuity diagnostics.
 - Readers on `/world/shattered-reach` query via the `anon` role, where RLS physically filters to `is_published = true`.
+
+![Spoiler-Safe Public SSR Reader Wiki on Amplify Gen 3](screenshots/public-ssr-wiki.png)
+*Live capture from `/world/shattered-reach`: PostgreSQL RLS filters `is_published = true` for the `anon` role, publishing the **Timeline & Vow Checked** wiki with zero leaked drafts.*
 
 ## A Real Bug We Hit (and Fixed) in Production
 
@@ -60,7 +69,7 @@ During an automated audit of our live production deployment (`ap-southeast-2`), 
 
 ## Optional Layer 2: Amazon Nova Converse + Honest Resilience
 
-We also implemented an optional Amazon Bedrock Converse API pass (`global.amazon.nova-2-lite-v1:0`, Zod-validated `report_canon_contradictions` tool schema, and unit tests). On our current AWS account in `ap-southeast-2`, Bedrock model invocation is restricted at the account level. Rather than faking AI output or hiding the failure behind "0 contradictions," a server-side circuit breaker skips doomed calls after the first policy error and displays the exact state plainly—while the live app stands completely on its $0 PostgreSQL 17 compiler.
+We also implemented an optional Amazon Bedrock Converse API pass (`global.amazon.nova-2-lite-v1:0`, Zod-validated `report_canon_contradictions` tool schema, and unit tests). We verified cross-region inference profiles across both `us-east-1` (`us.amazon.nova-lite-v1:0`, `us.amazon.nova-micro-v1:0`, `global.amazon.nova-2-lite-v1:0`) and `ap-southeast-2` (`apac.amazon.nova-lite-v1:0`)—all returning `ValidationException: Operation not allowed`—confirming an account-level Bedrock restriction rather than a region or profile configuration bug. Rather than faking AI output or hiding the failure behind "0 contradictions," a server-side circuit breaker skips doomed calls after the first policy error and displays the exact state plainly—while the live app stands completely on its $0 PostgreSQL 17 compiler.
 
 ## Running Cost Breakdown (Observed · Amplify Gen 3 `ap-southeast-2`)
 

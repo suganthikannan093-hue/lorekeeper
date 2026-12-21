@@ -11,6 +11,9 @@ Built for **serialized-fiction authors and tabletop campaign GMs** publishing re
 - **Builder Center Article:** [`docs/BUILDER_CENTER_ARTICLE.md`](docs/BUILDER_CENTER_ARTICLE.md)
 - **AWS Agent Toolkit (`aws-amplify` Skill) Proof:** [`docs/AMPLIFY_SKILL_PROOF.md`](docs/AMPLIFY_SKILL_PROOF.md)
 
+![LoreKeeper PostgreSQL 17 Continuity Diagnostics — CANON-001 & CANON-005](docs/screenshots/demo-prose-diagnostics.png)
+*Live production capture from [`/demo`](https://lorekeeper-un9njv.amplify.app/demo): compiling the Year 405 Ashfield prose draft catches both `CANON-001` (posthumous commander Lord Varyn Solis) and `CANON-005` (Elder Mira breaking the Bloodless Oath) in 36 ms inside PostgreSQL 17 for $0 LLM tokens.*
+
 ---
 
 ## Why LoreKeeper?
@@ -22,6 +25,15 @@ World Anvil, Campfire, spreadsheets, and notes apps store lore passively—they 
 3. **1-Click Fixes & Intentional Narrative Exceptions:** Fiction writers break rules on purpose. Apply a 1-click database fix or record an **Intentional Exception** (*Ghost / Resurrection*, *Flashback Framing*, *Deliberate Oath Break*, or *Unreliable Narrator*) that persists across re-runs.
 4. **Spoiler-Safe Reader Wiki via PostgreSQL RLS:** Unpublished drafts and continuity warnings stay private in the database; readers browsing `/world/shattered-reach` query via the `anon` role and only ever see published canon.
 5. **CSV & Markdown World Bible Import:** Authenticated authors in Creator Studio can batch-import existing Characters, Locations, and Events from CSV or Markdown bullet lists without re-typing forms.
+
+---
+
+## Visual Walkthrough (Live Production Captures)
+
+| Author-Defined Custom Rules (`CANON-CUSTOM`) & Intentional Exceptions | Spoiler-Safe Public SSR Reader Wiki (PostgreSQL RLS) |
+| :---: | :---: |
+| ![CANON-CUSTOM rule and Ghost Intentional Exception](docs/screenshots/demo-custom-rule-exception.png) | ![Public SSR Wiki filtered by PostgreSQL RLS](docs/screenshots/public-ssr-wiki.png) |
+| *`CANON-CUSTOM` ("Elder Mira cannot enter Ashfield Basin") runs alongside built-in SQL rules, while Varyn's apparition is preserved as an acknowledged **Ghost / Resurrection** exception.* | *[`/world/shattered-reach`](https://lorekeeper-un9njv.amplify.app/world/shattered-reach) serves `is_published = true` canon via the PostgreSQL `anon` role with a **Timeline & Vow Checked** badge and zero leaked drafts.* |
 
 ---
 
