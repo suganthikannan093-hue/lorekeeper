@@ -11,7 +11,7 @@ import {
   getServerSessionUser,
 } from "@/lib/amplify-server";
 import { runHybridCanonLinter } from "@/lib/canon-linter";
-import { DEMO_OWNER_ID, DEMO_WORLD_ID } from "@/lib/demo-scenarios";
+import { DEMO_OWNER_ID, DEMO_SESSION_HEADER, DEMO_WORLD_ID, parseDemoSessionId } from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import type { WorldBundle } from "@/lib/types";
 import { fetchWorldBundleById } from "@/lib/world-data";
@@ -338,11 +338,18 @@ export async function POST(req: NextRequest) {
     }
 
     const { worldId, prose } = parsed.data;
+    const requestedSessionId = parseDemoSessionId(
+      req.headers.get(DEMO_SESSION_HEADER)
+    );
     const admin = createServiceServerClient();
-    const bundle = await fetchWorldBundleById(admin, worldId);
+    const bundle = await fetchWorldBundleById(admin, worldId, {
+      demoSessionId: worldId === DEMO_WORLD_ID ? requestedSessionId : null,
+    });
     if (!bundle) {
       return NextResponse.json({ error: "World not found" }, { status: 404 });
     }
+
+    const demoSessionId = bundle.world.is_demo ? requestedSessionId : null;
 
     let ownerId = DEMO_OWNER_ID;
     if (!bundle.world.is_demo) {
@@ -361,28 +368,46 @@ export async function POST(req: NextRequest) {
       bundle
     );
 
-    const { data: createdEvent, error: evErr } = await admin
+    const basePayload = {
+      world_id: worldId,
+      owner_id: ownerId,
+      location_id: scene.location_id ?? null,
+      title: scene.title,
+      year: scene.year,
+      category: scene.category,
+      summary: prose,
+      is_flashback: scene.is_flashback,
+      is_published: false,
+    };
+
+    let insertRes = await admin
       .from("events")
-      .insert({
-        world_id: worldId,
-        owner_id: ownerId,
-        location_id: scene.location_id ?? null,
-        title: scene.title,
-        year: scene.year,
-        category: scene.category,
-        summary: prose,
-        is_flashback: scene.is_flashback,
-        is_published: false,
-      })
+      .insert(
+        (demoSessionId
+          ? { ...basePayload, demo_session_id: demoSessionId }
+          : basePayload) as Record<string, unknown>
+      )
       .select()
       .single();
 
-    if (evErr || !createdEvent) {
-      throw new Error(evErr?.message ?? "Failed to save extracted draft event");
+    if (
+      insertRes.error &&
+      demoSessionId &&
+      String(insertRes.error.message ?? "").toLowerCase().includes("demo_session_id")
+    ) {
+      insertRes = await admin
+        .from("events")
+        .insert(basePayload)
+        .select()
+        .single();
+    }
+
+    const createdEvent = insertRes.data;
+    if (insertRes.error || !createdEvent) {
+      throw new Error(insertRes.error?.message ?? "Failed to save extracted draft event");
     }
 
     if (scene.participants.length > 0) {
-      // Deduplicate participant character_ids before insert
       const seen = new Set<string>();
       const uniqueParts = scene.participants.filter((p) => {
         if (seen.has(p.character_id)) return false;
@@ -400,7 +425,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const bundleWithDraft = await fetchWorldBundleById(admin, worldId);
+    const bundleWithDraft = await fetchWorldBundleById(admin, worldId, {
+      demoSessionId,
+    });
     if (!bundleWithDraft) {
       throw new Error("Failed reloading world after prose extraction");
     }
@@ -409,9 +436,12 @@ export async function POST(req: NextRequest) {
       client: admin,
       bundle: bundleWithDraft,
       ownerId,
+      demoSessionId,
     });
 
-    const finalBundle = await fetchWorldBundleById(admin, worldId);
+    const finalBundle = await fetchWorldBundleById(admin, worldId, {
+      demoSessionId,
+    });
     const charNameById = new Map(bundle.characters.map((c) => [c.id, c.name]));
     const locName =
       bundle.locations.find((l) => l.id === scene.location_id)?.name ?? null;

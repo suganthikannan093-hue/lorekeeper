@@ -16,9 +16,10 @@ type AnyBackendClient = any;
 export async function fetchWorldBundleById(
   client: AnyBackendClient,
   worldId: string,
-  options?: { publishedOnly?: boolean }
+  options?: { publishedOnly?: boolean; demoSessionId?: string | null }
 ): Promise<WorldBundle | null> {
   const publishedOnly = options?.publishedOnly ?? false;
+  const demoSessionId = options?.demoSessionId ?? null;
 
   const worldQuery = client.from("worlds").select("*").eq("id", worldId);
   const { data: world, error: worldError } = await worldQuery.maybeSingle();
@@ -108,7 +109,22 @@ export async function fetchWorldBundleById(
     throw new Error(`Failed to fetch world entities: ${errors[0].message}`);
   }
 
-  const events = (eventsRes.data ?? []) as LoreEvent[];
+  let events = (eventsRes.data ?? []) as LoreEvent[];
+  let canonChecks = (canonChecksRes.data ?? []) as CanonCheck[];
+
+  // Scope non-seeded demo drafts & findings to this visitor's demo_session_id
+  // so concurrent judges never see or clobber each other's drafts.
+  if (demoSessionId && !publishedOnly) {
+    events = events.filter((e) => {
+      if (!("demo_session_id" in e)) return true;
+      return e.demo_session_id === null || e.demo_session_id === demoSessionId;
+    });
+    canonChecks = canonChecks.filter((c) => {
+      if (!("demo_session_id" in c)) return true;
+      return c.demo_session_id === demoSessionId;
+    });
+  }
+
   const eventIds = new Set(events.map((e) => e.id));
   const participants = ((participantsRes.data ?? []) as EventParticipant[]).filter(
     (p) => eventIds.has(p.event_id)
@@ -122,7 +138,7 @@ export async function fetchWorldBundleById(
     events,
     participants,
     relationships: (relationshipsRes.data ?? []) as CharacterRelationship[],
-    canonChecks: (canonChecksRes.data ?? []) as CanonCheck[],
+    canonChecks,
   };
 }
 

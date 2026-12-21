@@ -35,6 +35,7 @@ export interface Location {
   name: string;
   region: string;
   status: string;
+  founded_year?: number | null;
   destroyed_year: number | null;
   description: string;
   is_published: boolean;
@@ -68,6 +69,7 @@ export interface LoreEvent {
   summary: string;
   is_flashback: boolean;
   is_published: boolean;
+  demo_session_id?: string | null;
   created_at: string;
 }
 
@@ -123,6 +125,7 @@ export interface CanonCheck {
   suggested_fix_payload: SuggestedFixPayload;
   status: CanonCheckStatus;
   model_id: string;
+  demo_session_id?: string | null;
   created_at: string;
   resolved_at: string | null;
 }
@@ -138,6 +141,25 @@ export interface WorldBundle {
   canonChecks: CanonCheck[];
 }
 
+export interface BedrockToolContract {
+  toolName: string;
+  requiredFields: string[];
+  contradictionTypes: string[];
+  zodValidated: boolean;
+  region: string;
+  modelId: string;
+}
+
+export interface SqlFindingSummary {
+  event_id: string | null;
+  character_id: string | null;
+  contradiction_type: string;
+  severity: CanonCheckSeverity;
+  title: string;
+  evidence: string;
+  suggested_fix_action: string;
+}
+
 export interface CanonLinterRunResult {
   worldId: string;
   findings: CanonCheck[];
@@ -146,5 +168,9 @@ export interface CanonLinterRunResult {
   bedrockStatus: "ok" | "skipped_unconfigured" | "fallback_error";
   bedrockMessage?: string;
   modelUsed: string;
+  sqlLatencyMs: number;
+  bedrockLatencyMs: number;
   durationMs: number;
+  bedrockToolContract: BedrockToolContract;
+  sqlFindingsRaw: SqlFindingSummary[];
 }

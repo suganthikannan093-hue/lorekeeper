@@ -4,7 +4,9 @@ import { createServiceServerClient } from "@/lib/amplify-server";
 import {
   DEMO_OWNER_ID,
   DEMO_SCENARIOS,
+  DEMO_SESSION_HEADER,
   DEMO_WORLD_ID,
+  parseDemoSessionId,
 } from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
@@ -30,39 +32,77 @@ export async function POST(req: NextRequest) {
     const parsed = InjectSchema.safeParse(raw);
     const scenarioKey = parsed.success ? parsed.data.scenario : "ashfield_paradox";
     const scenario = DEMO_SCENARIOS[scenarioKey];
+    const demoSessionId = parseDemoSessionId(req.headers.get(DEMO_SESSION_HEADER));
 
     const admin = createServiceServerClient();
 
-    // Prevent duplicating the same scenario if already injected
-    const { data: existing } = await admin
+    // Prevent duplicating the same scenario inside this visitor's session
+    let existingQuery = admin
       .from("events")
       .select("id")
       .eq("world_id", DEMO_WORLD_ID)
-      .eq("title", scenario.event.title)
-      .maybeSingle();
+      .eq("title", scenario.event.title);
+    if (demoSessionId) {
+      existingQuery = existingQuery.eq("demo_session_id", demoSessionId);
+    }
 
-    if (existing) {
-      const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID);
+    let existingRes = await existingQuery.maybeSingle();
+    if (
+      existingRes.error &&
+      demoSessionId &&
+      String(existingRes.error.message ?? "").toLowerCase().includes("demo_session_id")
+    ) {
+      existingRes = await admin
+        .from("events")
+        .select("id")
+        .eq("world_id", DEMO_WORLD_ID)
+        .eq("title", scenario.event.title)
+        .maybeSingle();
+    }
+
+    if (existingRes.data) {
+      const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID, {
+        demoSessionId,
+      });
       return NextResponse.json({
         alreadyInjected: true,
         scenario: scenarioKey,
-        eventId: existing.id,
+        eventId: existingRes.data.id,
         bundle,
       });
     }
 
-    const { data: newEvent, error: eventErr } = await admin
+    const basePayload = {
+      world_id: DEMO_WORLD_ID,
+      owner_id: DEMO_OWNER_ID,
+      ...scenario.event,
+    };
+
+    let insertRes = await admin
       .from("events")
-      .insert({
-        world_id: DEMO_WORLD_ID,
-        owner_id: DEMO_OWNER_ID,
-        ...scenario.event,
-      })
+      .insert(
+        (demoSessionId
+          ? { ...basePayload, demo_session_id: demoSessionId }
+          : basePayload) as Record<string, unknown>
+      )
       .select()
       .single();
 
-    if (eventErr || !newEvent) {
-      throw new Error(eventErr?.message ?? "Failed to inject scenario event");
+    if (
+      insertRes.error &&
+      demoSessionId &&
+      String(insertRes.error.message ?? "").toLowerCase().includes("demo_session_id")
+    ) {
+      insertRes = await admin
+        .from("events")
+        .insert(basePayload)
+        .select()
+        .single();
+    }
+
+    const newEvent = insertRes.data;
+    if (insertRes.error || !newEvent) {
+      throw new Error(insertRes.error?.message ?? "Failed to inject scenario event");
     }
 
     const { error: partErr } = await admin.from("event_participants").insert(
@@ -79,7 +119,9 @@ export async function POST(req: NextRequest) {
       throw new Error(`Failed to insert participants: ${partErr.message}`);
     }
 
-    const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID);
+    const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID, {
+      demoSessionId,
+    });
     return NextResponse.json(
       {
         alreadyInjected: false,

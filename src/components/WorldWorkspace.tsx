@@ -1,12 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Code2,
   Cpu,
   Database,
   ExternalLink,
@@ -16,8 +19,10 @@ import {
   GitBranch,
   History,
   Loader2,
+  Lock,
   MapPin,
   Plus,
+  RefreshCw,
   RotateCcw,
   SearchCheck,
   ShieldAlert,
@@ -29,12 +34,38 @@ import {
 import type {
   CanonCheck,
   CanonLinterRunResult,
+  LoreEvent,
   WorldBundle,
 } from "@/lib/types";
-import { DEMO_SCENARIOS } from "@/lib/demo-scenarios";
+import {
+  DEMO_SCENARIOS,
+  DEMO_SESSION_HEADER,
+  SAMPLE_NOVA_FINDING,
+  isSeededDemoEventId,
+} from "@/lib/demo-scenarios";
 import { WorldGraph } from "./WorldGraph";
 
 type TabId = "linter" | "timeline" | "graph" | "codex" | "draft";
+
+const DEMO_SESSION_STORAGE_KEY = "lorekeeper_demo_session_id";
+
+function getOrCreateDemoSessionId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = window.localStorage.getItem(DEMO_SESSION_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? "demo_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20)
+        : "demo_" + Math.random().toString(36).slice(2, 14) + Date.now().toString(36);
+    window.localStorage.setItem(DEMO_SESSION_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return "demo_" + Math.random().toString(36).slice(2, 14);
+  }
+}
 
 interface WorldWorkspaceProps {
   initialBundle: WorldBundle;
@@ -66,6 +97,25 @@ export function WorldWorkspace({
     text: string;
   } | null>(null);
   const [lastRun, setLastRun] = useState<CanonLinterRunResult | null>(null);
+  const [hasUncheckedChanges, setHasUncheckedChanges] = useState<boolean>(
+    () =>
+      initialBundle.events.some((e) => !e.is_published) &&
+      initialBundle.canonChecks.filter((c) => c.status === "open").length === 0
+  );
+
+  // Isolated demo session ID (prevents concurrent judges from clobbering each other)
+  const demoSessionIdRef = useRef<string>("");
+  const [demoSessionId, setDemoSessionId] = useState<string>("");
+
+  // Live RLS Public Reader Wiki preview state (fetched via anon client with is_published = true)
+  const [publicEvents, setPublicEvents] = useState<LoreEvent[]>(() =>
+    initialBundle.events.filter((e) => e.is_published)
+  );
+  const [rlsRefreshing, setRlsRefreshing] = useState(false);
+
+  // Collapsible "Inspect Compiler Payload" drawer & simulated Nova preview toggle
+  const [showPayloadDrawer, setShowPayloadDrawer] = useState(false);
+  const [showSimulatedNova, setShowSimulatedNova] = useState(false);
 
   // Draft event form state
   const [draftTitle, setDraftTitle] = useState("");
@@ -82,6 +132,80 @@ export function WorldWorkspace({
 
   const SAMPLE_PROSE =
     "In Year 406, Lord Varyn Solis raised a silver chalice inside the intact marble halls of the Citadel of Khazara, warmly toasting General Kaelen Thorne's victory while Elder Mira Oakhaven directed Verdant Veil siege cannons to shell the ridge.";
+
+  const buildHeaders = useCallback(
+    (includeJson = true): Record<string, string> => {
+      const headers: Record<string, string> = {};
+      if (includeJson) headers["Content-Type"] = "application/json";
+      if (mode === "demo") {
+        const sid = demoSessionIdRef.current || getOrCreateDemoSessionId();
+        if (sid) {
+          demoSessionIdRef.current = sid;
+          headers[DEMO_SESSION_HEADER] = sid;
+        }
+      }
+      return headers;
+    },
+    [mode]
+  );
+
+  const refreshPublicRlsPreview = useCallback(async () => {
+    if (mode !== "demo") return;
+    setRlsRefreshing(true);
+    try {
+      const res = await fetch("/api/demo/world?view=public", {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.bundle?.events) {
+          setPublicEvents(data.bundle.events as LoreEvent[]);
+        }
+      }
+    } catch {
+      // Keep last known public preview on transient error
+    } finally {
+      setRlsRefreshing(false);
+    }
+  }, [mode]);
+
+  // On mount in /demo, initialize per-browser demo_session_id and load isolated sandbox
+  useEffect(() => {
+    if (mode !== "demo") return;
+    const sid = getOrCreateDemoSessionId();
+    demoSessionIdRef.current = sid;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!cancelled) setDemoSessionId(sid);
+        const res = await fetch("/api/demo/world", {
+          headers: { [DEMO_SESSION_HEADER]: sid },
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (data.bundle && !cancelled) {
+          const nextBundle = data.bundle as WorldBundle;
+          setBundle(nextBundle);
+          const hasDrafts = nextBundle.events.some((e) => !e.is_published);
+          const openCount = nextBundle.canonChecks.filter(
+            (c) => c.status === "open"
+          ).length;
+          setHasUncheckedChanges(hasDrafts && openCount === 0);
+        }
+      } catch {
+        // SSR initialBundle remains usable
+      }
+      if (!cancelled) {
+        await refreshPublicRlsPreview();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, refreshPublicRlsPreview]);
 
   const factionById = useMemo(
     () => new Map(bundle.factions.map((f) => [f.id, f])),
@@ -108,6 +232,12 @@ export function WorldWorkspace({
     () => bundle.events.filter((e) => !e.is_published),
     [bundle.events]
   );
+  const publishedEvents = useMemo(
+    () => bundle.events.filter((e) => e.is_published),
+    [bundle.events]
+  );
+
+  const isBedrockDegraded = Boolean(lastRun && lastRun.bedrockStatus !== "ok");
 
   function showToast(type: "success" | "error" | "info", text: string) {
     setToast({ type, text });
@@ -121,19 +251,21 @@ export function WorldWorkspace({
     try {
       const res = await fetch("/api/demo/inject", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(true),
         body: JSON.stringify({ scenario: scenarioKey }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to inject contradiction");
       if (data.bundle) setBundle(data.bundle);
+      setHasUncheckedChanges(true);
+      await refreshPublicRlsPreview();
       showToast(
         "info",
         data.alreadyInjected
-          ? "Scenario draft is already in PostgreSQL — click Run Hybrid Canon Check!"
-          : `Injected "${DEMO_SCENARIOS[scenarioKey].label}" as a private draft in PostgreSQL. Now click Run Hybrid Canon Check!`
+          ? "Scenario draft is already in your isolated sandbox — click Run Hybrid Canon Check!"
+          : `Injected "${DEMO_SCENARIOS[scenarioKey].label}" as a private draft (hidden from Public Wiki via PostgreSQL RLS). Now click Run Hybrid Canon Check!`
       );
-      setActiveTab("timeline");
+      setActiveTab("linter");
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -147,25 +279,32 @@ export function WorldWorkspace({
     try {
       const res = await fetch("/api/canon-check", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(true),
         body: JSON.stringify({ worldId: bundle.world.id }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Canon check failed");
       if (data.bundle) setBundle(data.bundle);
       if (data.result) setLastRun(data.result);
+      setHasUncheckedChanges(false);
       setActiveTab("linter");
 
-      const total = data.result?.findings?.length ?? 0;
-      if (total === 0) {
+      const run = data.result as CanonLinterRunResult | undefined;
+      const total = run?.findings?.length ?? 0;
+      if (total === 0 && run?.bedrockStatus === "ok") {
         showToast(
           "success",
-          `Canon Verified! 0 contradictions found across ${bundle.events.length} events in ${data.result?.durationMs ?? 0}ms.`
+          `Canon Verified! 0 contradictions across ${bundle.events.length} events (SQL: ${run.sqlLatencyMs}ms · Nova: ${run.bedrockLatencyMs}ms).`
+        );
+      } else if (total === 0) {
+        showToast(
+          "info",
+          `Layer 1 SQL Passed ($0, ${run?.sqlLatencyMs ?? 0}ms) · Layer 2 Amazon Nova degraded (${run?.bedrockStatus ?? "unavailable"}). Inspect payload below.`
         );
       } else {
         showToast(
           "info",
-          `Detected ${total} contradiction${total === 1 ? "" : "s"} (${data.result.sqlCount} SQL + ${data.result.bedrockCount} Bedrock) in ${data.result.durationMs}ms.`
+          `Detected ${total} contradiction${total === 1 ? "" : "s"} (Layer 1 SQL: ${run?.sqlCount ?? 0} in ${run?.sqlLatencyMs ?? 0}ms · Layer 2 Nova: ${run?.bedrockCount ?? 0} in ${run?.bedrockLatencyMs ?? 0}ms).`
         );
       }
     } catch (err) {
@@ -184,15 +323,17 @@ export function WorldWorkspace({
     try {
       const res = await fetch(`/api/canon-check/${finding.id}/resolve`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(true),
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to apply fix");
       if (data.bundle) setBundle(data.bundle);
+      setHasUncheckedChanges(true);
+      await refreshPublicRlsPreview();
       showToast(
         "success",
-        `${data.appliedSummary}. Re-run Canon Check to verify zero open contradictions.`
+        `${data.appliedSummary}. Re-run Hybrid Canon Check to verify zero open contradictions.`
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
@@ -205,14 +346,20 @@ export function WorldWorkspace({
     setBusyAction("reset");
     setToast(null);
     try {
-      const res = await fetch("/api/demo/reset", { method: "POST" });
+      const res = await fetch("/api/demo/reset", {
+        method: "POST",
+        headers: buildHeaders(false),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Reset failed");
       if (data.bundle) setBundle(data.bundle);
       setLastRun(null);
+      setHasUncheckedChanges(false);
+      setShowSimulatedNova(false);
+      await refreshPublicRlsPreview();
       showToast(
         "success",
-        "Restored The Shattered Reach to clean seeded canon (0 contradictions)."
+        "Restored your isolated sandbox to clean seeded canon (6 published events, 0 drafts)."
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
@@ -239,7 +386,7 @@ export function WorldWorkspace({
       if (mode === "demo") {
         const res = await fetch("/api/demo/world", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: buildHeaders(true),
           body: JSON.stringify({
             title: draftTitle.trim(),
             year: yearNum,
@@ -253,6 +400,7 @@ export function WorldWorkspace({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to save draft");
         if (data.bundle) setBundle(data.bundle);
+        await refreshPublicRlsPreview();
       } else if (onCreateCreatorEvent) {
         const updated = await onCreateCreatorEvent({
           title: draftTitle.trim(),
@@ -271,11 +419,12 @@ export function WorldWorkspace({
       setDraftSummary("");
       setDraftParticipants([]);
       setDraftFlashback(false);
+      setHasUncheckedChanges(true);
       showToast(
         "success",
         "Draft event saved to PostgreSQL 17. Click Run Hybrid Canon Check to lint it!"
       );
-      setActiveTab("timeline");
+      setActiveTab("linter");
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -295,7 +444,7 @@ export function WorldWorkspace({
     try {
       const res = await fetch("/api/prose-lint", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildHeaders(true),
         body: JSON.stringify({
           worldId: bundle.world.id,
           prose: proseText.trim(),
@@ -305,8 +454,10 @@ export function WorldWorkspace({
       if (!res.ok) throw new Error(data.error || "Failed to extract & lint scene");
       if (data.bundle) setBundle(data.bundle);
       if (data.result) setLastRun(data.result);
+      setHasUncheckedChanges(false);
       setProseText("");
       setActiveTab("linter");
+      await refreshPublicRlsPreview();
 
       const total = data.result?.findings?.length ?? 0;
       const ext = data.extracted;
@@ -317,7 +468,7 @@ export function WorldWorkspace({
           : "";
       showToast(
         total > 0 ? "info" : "success",
-        `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} (${data.result.sqlCount} SQL + ${data.result.bedrockCount} Bedrock).`
+        `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} (SQL: ${data.result.sqlCount} in ${data.result.sqlLatencyMs}ms · Nova: ${data.result.bedrockCount} in ${data.result.bedrockLatencyMs}ms).`
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
@@ -347,7 +498,9 @@ export function WorldWorkspace({
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
-              {mode === "demo" ? "PUBLIC JUDGE SANDBOX · NO LOGIN" : "CREATOR STUDIO · RLS PROTECTED"}
+              {mode === "demo"
+                ? "ISOLATED JUDGE SANDBOX · NO LOGIN"
+                : "CREATOR STUDIO · RLS PROTECTED"}
             </span>
             <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-zinc-400">
               {bundle.factions.length} Factions · {bundle.characters.length} Characters ·{" "}
@@ -356,6 +509,14 @@ export function WorldWorkspace({
             {draftEvents.length > 0 && (
               <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-0.5 text-purple-300">
                 {draftEvents.length} Private Draft{draftEvents.length === 1 ? "" : "s"}
+              </span>
+            )}
+            {mode === "demo" && demoSessionId && (
+              <span
+                title="Each browser gets an isolated demo_session_id so concurrent judges never clobber each other."
+                className="rounded-full border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-500"
+              >
+                session:{demoSessionId.slice(-6)}
               </span>
             )}
           </div>
@@ -396,18 +557,18 @@ export function WorldWorkspace({
 
       {/* Guided Judge Demo Bar */}
       {mode === "demo" && (
-        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-zinc-900/90 to-zinc-950 p-5">
+        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-zinc-900/90 to-zinc-950 p-5 space-y-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                3-Step Live Judge Loop (PostgreSQL 17 RPC + Amazon Bedrock Converse)
+                3-Step Continuity Compiler Loop (PostgreSQL 17 SQL RPC + Amazon Nova)
               </div>
               <p className="text-sm text-zinc-300">
-                <strong className="text-zinc-100">1.</strong> Inject a conflicting draft event into Postgres →{" "}
-                <strong className="text-zinc-100">2.</strong> Click{" "}
+                <strong className="text-zinc-100">1.</strong> Inject a conflicting private draft →{" "}
+                <strong className="text-zinc-100">2.</strong> Verify RLS hides it from readers &amp; click{" "}
                 <span className="text-amber-300 font-medium">Run Hybrid Canon Check</span> →{" "}
-                <strong className="text-zinc-100">3.</strong> Apply a 1-click fix and verify canon passes.
+                <strong className="text-zinc-100">3.</strong> Apply a 1-click relational fix.
               </p>
             </div>
 
@@ -423,7 +584,7 @@ export function WorldWorkspace({
                 ) : (
                   <Flame className="h-3.5 w-3.5 text-red-400" />
                 )}
-                Inject Contradiction #1: Ashfield Paradox
+                Inject #1: Ashfield Paradox
               </button>
 
               <button
@@ -451,8 +612,90 @@ export function WorldWorkspace({
                 ) : (
                   <RotateCcw className="h-3.5 w-3.5" />
                 )}
-                Reset World
+                Reset My Sandbox
               </button>
+            </div>
+          </div>
+
+          {/* Live RLS Spoiler Shield Split Preview */}
+          <div className="grid gap-3 border-t border-zinc-800/80 pt-4 md:grid-cols-2">
+            <div className="rounded-xl border border-purple-500/30 bg-purple-950/15 p-3.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-purple-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <EyeOff className="h-3.5 w-3.5" />
+                  AUTHOR DRAFT VIEW (YOUR SANDBOX)
+                </span>
+                <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px]">
+                  {publishedEvents.length} Published + {draftEvents.length} Private
+                </span>
+              </div>
+              {draftEvents.length === 0 ? (
+                <p className="mt-2 text-xs text-zinc-400">
+                  No private drafts yet. Inject a contradiction or paste prose to see
+                  PostgreSQL RLS shield your unpublished plot twists from readers.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-xs text-purple-100">
+                  {draftEvents.slice(0, 3).map((ev) => (
+                    <li key={ev.id} className="flex items-center gap-1.5 truncate">
+                      <span className="h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0" />
+                      <span className="truncate font-medium">{ev.title}</span>
+                      <span className="font-mono text-[10px] text-purple-300/80 shrink-0">
+                        ({bundle.world.era_label} {ev.year} · is_published=false)
+                      </span>
+                    </li>
+                  ))}
+                  {draftEvents.length > 3 && (
+                    <li className="text-[11px] text-purple-300/70">
+                      +{draftEvents.length - 3} more private draft(s)
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-3.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-emerald-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="h-3.5 w-3.5" />
+                  PUBLIC READER WIKI (LIVE ANON RLS)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={refreshPublicRlsPreview}
+                    disabled={rlsRefreshing}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 px-1.5 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-500/20 transition cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-2.5 w-2.5 ${rlsRefreshing ? "animate-spin" : ""}`}
+                    />
+                    Verify
+                  </button>
+                  <Link
+                    href={`/world/${bundle.world.slug}`}
+                    className="inline-flex items-center gap-1 text-[10px] text-emerald-200 underline hover:text-emerald-100"
+                  >
+                    Open Wiki
+                    <ExternalLink className="h-2.5 w-2.5" />
+                  </Link>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-zinc-300">
+                <strong className="text-emerald-300">
+                  {publicEvents.length} Published Events
+                </strong>{" "}
+                returned by PostgreSQL <code className="text-emerald-200">anon</code>{" "}
+                role ·{" "}
+                <strong className="text-zinc-100">
+                  {draftEvents.length} Private Spoiler
+                  {draftEvents.length === 1 ? "" : "s"} Hidden by RLS
+                </strong>
+                .
+              </p>
+              <p className="mt-1 font-mono text-[10px] text-zinc-500">
+                GET /api/demo/world?view=public → is_published = true enforced in Postgres 17
+              </p>
             </div>
           </div>
         </div>
@@ -480,47 +723,70 @@ export function WorldWorkspace({
         </div>
       )}
 
-      {/* Hybrid Telemetry Strip */}
+      {/* Real Per-Layer Telemetry Strip */}
       {lastRun && (
         <div className="grid gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
               <Database className="h-3.5 w-3.5 text-sky-400" />
-              PostgreSQL 17 SQL RPC
+              Layer 1 · Postgres 17 SQL ($0)
             </div>
-            <div className="mt-1 text-xl font-bold text-zinc-100">
-              {lastRun.sqlCount} <span className="text-xs font-normal text-zinc-400">deterministic</span>
-            </div>
-          </div>
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-              <Cpu className="h-3.5 w-3.5 text-amber-400" />
-              Bedrock Converse Tool Call
-            </div>
-            <div className="mt-1 text-xl font-bold text-zinc-100">
-              {lastRun.bedrockCount}{" "}
-              <span className="text-xs font-normal text-zinc-400">
-                {lastRun.bedrockStatus === "ok"
-                  ? "narrative"
-                  : lastRun.bedrockStatus === "skipped_unconfigured"
-                    ? "(SQL-only: AWS creds pending)"
-                    : "(Bedrock fallback)"}
+            <div className="mt-1 flex items-baseline justify-between">
+              <span className="text-xl font-bold text-zinc-100">
+                {lastRun.sqlCount}{" "}
+                <span className="text-xs font-normal text-zinc-400">found</span>
+              </span>
+              <span className="font-mono text-xs text-sky-300">
+                {lastRun.sqlLatencyMs} ms
               </span>
             </div>
           </div>
+
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
-            <div className="text-[11px] font-mono text-zinc-400">Foundation Model</div>
+            <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
+              <Cpu className="h-3.5 w-3.5 text-amber-400" />
+              Layer 2 · Amazon Nova Tool Call
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-2">
+              <span className="text-xl font-bold text-zinc-100">
+                {lastRun.bedrockCount}{" "}
+                <span className="text-xs font-normal text-zinc-400">
+                  {lastRun.bedrockStatus === "ok"
+                    ? "narrative"
+                    : lastRun.bedrockStatus === "skipped_unconfigured"
+                      ? "unconfigured"
+                      : "degraded"}
+                </span>
+              </span>
+              <span className="font-mono text-xs text-amber-300">
+                {lastRun.bedrockLatencyMs} ms
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
+            <div className="text-[11px] font-mono text-zinc-400">
+              Bedrock Model &amp; Tool
+            </div>
             <div className="mt-1 truncate font-mono text-xs text-amber-300 pt-1">
               {lastRun.modelUsed}
             </div>
+            <div className="truncate font-mono text-[10px] text-zinc-500">
+              {lastRun.bedrockToolContract?.toolName ?? "report_canon_contradictions"}
+            </div>
           </div>
+
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
               <Clock className="h-3.5 w-3.5 text-emerald-400" />
-              Total Hybrid Latency
+              Total Pipeline Latency
             </div>
             <div className="mt-1 text-xl font-bold text-zinc-100">
-              {lastRun.durationMs} <span className="text-xs font-normal text-zinc-400">ms</span>
+              {lastRun.durationMs}{" "}
+              <span className="text-xs font-normal text-zinc-400">ms</span>
+            </div>
+            <div className="font-mono text-[10px] text-zinc-500">
+              SQL-first sequential (0 wasted tokens)
             </div>
           </div>
         </div>
@@ -561,25 +827,102 @@ export function WorldWorkspace({
       {/* TAB 1: CANON LINTER */}
       {activeTab === "linter" && (
         <div className="space-y-5">
-          {openChecks.length === 0 ? (
-            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
-              <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
-              <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
-                Canon Continuity Verified
-              </h2>
-              <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
-                No open contradictions detected across {bundle.events.length} events and{" "}
-                {bundle.characters.length} characters.
-                {mode === "demo"
-                  ? ' Click "Inject Contradiction #1" above and run Canon Check to watch the Hybrid SQL + Bedrock engine catch timeline & oath violations.'
-                  : " Draft a new event or click Run Hybrid Canon Check anytime."}
-              </p>
+          {/* Transparent Bedrock Degraded Pill (when findings exist but Layer 2 degraded) */}
+          {openChecks.length > 0 && isBedrockDegraded && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+                <span>
+                  <strong>Layer 1 SQL Compiler: Live ($0)</strong> ·{" "}
+                  <strong>Layer 2 Amazon Nova Semantic Audit:</strong> Code &amp; Zod Tool
+                  Schema Ready (Paused — AWS Account Bedrock Authorization Pending,{" "}
+                  <code className="text-amber-200">{lastRun?.bedrockStatus}</code>).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPayloadDrawer(true)}
+                className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] text-amber-200 hover:bg-amber-500/25 transition cursor-pointer"
+              >
+                Inspect Tool Schema &amp; Sample Output
+              </button>
             </div>
+          )}
+
+          {openChecks.length === 0 ? (
+            hasUncheckedChanges || (draftEvents.length > 0 && !lastRun) ? (
+              <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-8 text-center">
+                <AlertTriangle className="mx-auto h-10 w-10 text-amber-400" />
+                <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
+                  Unchecked Drafts Pending — Run Hybrid Canon Check
+                </h2>
+                <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
+                  You have {draftEvents.length} unpublished draft event
+                  {draftEvents.length === 1 ? "" : "s"} or recent edits that have not been
+                  linted yet. Run the Hybrid Canon Check to verify timeline math and narrative
+                  continuity.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRunCanonCheck}
+                  disabled={busyAction !== null}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-60 transition cursor-pointer"
+                >
+                  <SearchCheck className="h-4 w-4" />
+                  Run Hybrid Canon Check Now
+                </button>
+              </div>
+            ) : isBedrockDegraded ? (
+              <div className="rounded-2xl border border-amber-500/35 bg-amber-500/5 p-8 text-center">
+                <ShieldAlert className="mx-auto h-10 w-10 text-amber-400" />
+                <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
+                  Layer 1 SQL Passed ($0) · Layer 2 Amazon Nova Degraded
+                </h2>
+                <p className="mx-auto mt-1 max-w-2xl text-sm text-zinc-400">
+                  0 deterministic timeline, lifespan, founding-year, or destroyed-location
+                  paradoxes found across {bundle.events.length} events in{" "}
+                  <span className="font-mono text-sky-300">
+                    {lastRun?.sqlLatencyMs ?? 0} ms
+                  </span>
+                  . Layer 2 semantic oath/rivalry audit returned{" "}
+                  <code className="text-amber-300">{lastRun?.bedrockStatus}</code> (AWS
+                  account Bedrock model authorization pending).
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPayloadDrawer(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition cursor-pointer"
+                  >
+                    <Code2 className="h-3.5 w-3.5" />
+                    Inspect Compiler Payload &amp; Sample Nova Output
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-8 text-center">
+                <ShieldCheck className="mx-auto h-10 w-10 text-emerald-400" />
+                <h2 className="mt-3 font-serif text-2xl font-semibold text-zinc-100">
+                  Canon Continuity Verified
+                </h2>
+                <p className="mx-auto mt-1 max-w-xl text-sm text-zinc-400">
+                  {lastRun
+                    ? `Both Layer 1 PostgreSQL 17 SQL (${lastRun.sqlLatencyMs}ms) and Layer 2 Amazon Nova (${lastRun.bedrockLatencyMs}ms) found 0 contradictions across ${bundle.events.length} events.`
+                    : `Clean seeded baseline: ${bundle.events.length} published canon events and ${bundle.characters.length} characters with 0 open contradictions.`}
+                  {mode === "demo" && !lastRun
+                    ? ' Click "Inject #1: Ashfield Paradox" above and run Canon Check to watch the continuity compiler catch impossible timeline math.'
+                    : ""}
+                </p>
+              </div>
+            )
           ) : (
             <div className="space-y-4">
               {openChecks.map((finding) => {
                 const isSql = finding.source === "sql_deterministic";
                 const isCritical = finding.severity === "critical";
+                const isSeededEvent =
+                  mode === "demo" && isSeededDemoEventId(finding.event_id);
+
                 return (
                   <div
                     key={finding.id}
@@ -613,8 +956,16 @@ export function WorldWorkspace({
                           ) : (
                             <Cpu className="h-3 w-3" />
                           )}
-                          {isSql ? "Layer 1: PostgreSQL 17 SQL RPC" : `Layer 2: Amazon Bedrock (${finding.model_id})`}
+                          {isSql
+                            ? "Layer 1: PostgreSQL 17 SQL RPC ($0)"
+                            : `Layer 2: Amazon Nova (${finding.model_id})`}
                         </span>
+                        {isSeededEvent && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
+                            <Lock className="h-3 w-3" />
+                            Seeded Canon Protected
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -632,7 +983,7 @@ export function WorldWorkspace({
                     )}
 
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {finding.suggested_fix_action !== "dismiss" && (
+                      {finding.suggested_fix_action !== "dismiss" && !isSeededEvent && (
                         <button
                           type="button"
                           onClick={() =>
@@ -651,6 +1002,7 @@ export function WorldWorkspace({
                       )}
 
                       {finding.event_id &&
+                        !isSeededEvent &&
                         finding.suggested_fix_action !== "mark_flashback" && (
                           <button
                             type="button"
@@ -665,7 +1017,7 @@ export function WorldWorkspace({
                           </button>
                         )}
 
-                      {finding.event_id && (
+                      {finding.event_id && !isSeededEvent && (
                         <button
                           type="button"
                           onClick={() =>
@@ -692,6 +1044,142 @@ export function WorldWorkspace({
               })}
             </div>
           )}
+
+          {/* Collapsible Inspect Compiler Payload Drawer */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40">
+            <button
+              type="button"
+              onClick={() => setShowPayloadDrawer((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-mono text-zinc-300 hover:text-amber-200 transition cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Code2 className="h-4 w-4 text-amber-400" />
+                Inspect Compiler Payload (Layer 1 SQL RPC + Layer 2 Amazon Nova Tool Contract)
+              </span>
+              {showPayloadDrawer ? (
+                <ChevronUp className="h-4 w-4 text-zinc-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-zinc-500" />
+              )}
+            </button>
+
+            {showPayloadDrawer && (
+              <div className="border-t border-zinc-800 p-4 space-y-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-sky-300">
+                      Layer 1 · PostgreSQL 17 RPC Output (check_deterministic_canon)
+                    </div>
+                    <pre className="max-h-60 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+                      {JSON.stringify(
+                        lastRun
+                          ? {
+                              sqlLatencyMs: lastRun.sqlLatencyMs,
+                              sqlCount: lastRun.sqlCount,
+                              findings: lastRun.sqlFindingsRaw,
+                            }
+                          : {
+                              status: "Run Hybrid Canon Check to inspect live SQL RPC output",
+                              checks: [
+                                "posthumous_participation",
+                                "pre_birth_participation",
+                                "destroyed_location_conflict",
+                                "unbuilt_location_conflict",
+                              ],
+                            },
+                        null,
+                        2
+                      )}
+                    </pre>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-purple-300">
+                      Layer 2 · Amazon Nova Converse Tool Contract (Zod-Validated)
+                    </div>
+                    <pre className="max-h-60 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-[11px] text-zinc-300">
+                      {JSON.stringify(
+                        {
+                          bedrockStatus: lastRun?.bedrockStatus ?? "not_run_yet",
+                          bedrockLatencyMs: lastRun?.bedrockLatencyMs ?? null,
+                          bedrockMessage: lastRun?.bedrockMessage ?? null,
+                          contract: lastRun?.bedrockToolContract ?? {
+                            toolName: "report_canon_contradictions",
+                            modelId: "global.amazon.nova-2-lite-v1:0",
+                            zodValidated: false,
+                            requiredFields: [
+                              "event_id",
+                              "severity",
+                              "contradiction_type",
+                              "title",
+                              "explanation",
+                              "evidence",
+                              "suggested_fix_action",
+                              "suggested_fix_label",
+                            ],
+                          },
+                        },
+                        null,
+                        2
+                      )}
+                    </pre>
+                  </div>
+                </div>
+
+                {/* Clearly Labeled Simulated Preview Toggle when Bedrock is not live */}
+                {(!lastRun || lastRun.bedrockStatus !== "ok") && (
+                  <div className="rounded-xl border border-purple-500/30 bg-purple-950/15 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-mono text-purple-200">
+                          Want to see what Layer 2 catches when Bedrock is authorized?
+                        </div>
+                        <p className="text-[11px] text-zinc-400">
+                          This toggle displays a static sample matching our exact{" "}
+                          <code>report_canon_contradictions</code> Zod schema—never mixed into
+                          live database findings.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowSimulatedNova((prev) => !prev)}
+                        className="rounded-lg border border-purple-400/40 bg-purple-500/20 px-3 py-1.5 text-xs font-semibold text-purple-100 hover:bg-purple-500/30 transition cursor-pointer"
+                      >
+                        {showSimulatedNova
+                          ? "Hide Sample Nova Output"
+                          : "Preview Sample Nova Output (Simulated — Live Bedrock Pending)"}
+                      </button>
+                    </div>
+
+                    {showSimulatedNova && (
+                      <div className="rounded-xl border border-dashed border-purple-400/50 bg-zinc-950/90 p-4">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                          <span className="rounded-full bg-purple-500/25 border border-purple-400/40 px-2.5 py-0.5 text-purple-200 uppercase">
+                            SIMULATED PREVIEW · LIVE BEDROCK PENDING
+                          </span>
+                          <span className="text-zinc-400">
+                            {SAMPLE_NOVA_FINDING.modelId} → {SAMPLE_NOVA_FINDING.toolName}
+                          </span>
+                        </div>
+                        <h4 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
+                          {SAMPLE_NOVA_FINDING.finding.title}
+                        </h4>
+                        <p className="mt-1 text-xs text-zinc-300 leading-relaxed">
+                          {SAMPLE_NOVA_FINDING.finding.explanation}
+                        </p>
+                        <div className="mt-2 rounded bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-400">
+                          Evidence: {SAMPLE_NOVA_FINDING.finding.evidence}
+                        </div>
+                        <div className="mt-2 font-mono text-[11px] text-emerald-300">
+                          Suggested 1-Click Fix: {SAMPLE_NOVA_FINDING.finding.suggested_fix_label}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {resolvedChecks.length > 0 && (
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4">
