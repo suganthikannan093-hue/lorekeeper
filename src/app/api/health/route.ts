@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAnonServerClient } from "@/lib/amplify-server";
+import { DEFAULT_BEDROCK_MODEL_ID } from "@/lib/canon-linter";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET() {
       demoSeeded: Array.isArray(data) && data.length > 0,
       bedrockRegion: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? "us-east-1",
       bedrockModel:
-        process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? "us.amazon.nova-pro-v1:0",
+        process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? DEFAULT_BEDROCK_MODEL_ID,
       latencyMs: Date.now() - startedAt,
       timestamp: new Date().toISOString(),
     });

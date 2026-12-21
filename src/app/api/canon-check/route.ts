@@ -5,7 +5,12 @@ import {
   getServerSessionUser,
 } from "@/lib/amplify-server";
 import { runHybridCanonLinter } from "@/lib/canon-linter";
-import { DEMO_OWNER_ID, DEMO_WORLD_ID } from "@/lib/demo-scenarios";
+import {
+  DEMO_OWNER_ID,
+  DEMO_SESSION_HEADER,
+  DEMO_WORLD_ID,
+  parseDemoSessionId,
+} from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
 
@@ -34,18 +39,25 @@ export async function POST(req: NextRequest) {
     }
 
     const { worldId } = parsed.data;
+    const requestedSessionId = parseDemoSessionId(
+      req.headers.get(DEMO_SESSION_HEADER)
+    );
     const admin = createServiceServerClient();
-    const bundle = await fetchWorldBundleById(admin, worldId);
+    const initialBundle = await fetchWorldBundleById(admin, worldId, {
+      demoSessionId: worldId === DEMO_WORLD_ID ? requestedSessionId : null,
+    });
 
-    if (!bundle) {
+    if (!initialBundle) {
       return NextResponse.json({ error: "World not found" }, { status: 404 });
     }
 
+    const demoSessionId = initialBundle.world.is_demo ? requestedSessionId : null;
+
     // Authorize: either public demo world OR signed-in owner of this world
     let ownerId = DEMO_OWNER_ID;
-    if (!bundle.world.is_demo) {
+    if (!initialBundle.world.is_demo) {
       const { user } = await getServerSessionUser();
-      if (!user || user.id !== bundle.world.owner_id) {
+      if (!user || user.id !== initialBundle.world.owner_id) {
         return NextResponse.json(
           { error: "Sign in as the owner of this world to run Canon Check." },
           { status: 403 }
@@ -56,11 +68,14 @@ export async function POST(req: NextRequest) {
 
     const result = await runHybridCanonLinter({
       client: admin,
-      bundle,
+      bundle: initialBundle,
       ownerId,
+      demoSessionId,
     });
 
-    const updatedBundle = await fetchWorldBundleById(admin, worldId);
+    const updatedBundle = await fetchWorldBundleById(admin, worldId, {
+      demoSessionId,
+    });
 
     return NextResponse.json({
       result,

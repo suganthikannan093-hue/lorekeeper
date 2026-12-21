@@ -19,10 +19,30 @@ const crimsonPro = Crimson_Pro({
   weight: ["500", "600", "700"],
 });
 
+const SITE_URL = "https://lorekeeper-un9njv.amplify.app";
+
 export const metadata: Metadata = {
-  title: "LoreKeeper — Relational Worldbuilding CRM & AI Canon Linter",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders",
+    template: "%s · LoreKeeper",
+  },
   description:
-    "Keep sprawling fictional worlds consistent. Built on AWS Amplify Gen 3 (PostgreSQL 17 + Row-Level Security) and Amazon Bedrock Converse Tool Calling.",
+    "Catch timeline paradoxes and character hypocrisy before you publish. Built on AWS Amplify Gen 3 with $0 PostgreSQL 17 SQL RPCs, Row-Level Security spoiler protection, and Amazon Nova tool calling.",
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: "LoreKeeper",
+    title: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders",
+    description:
+      "A continuity compiler and spoiler-proof wiki for novelists, tabletop GMs, and indie game writers. Powered by AWS Amplify Gen 3 (PostgreSQL 17 RLS + Amazon Nova).",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki",
+    description:
+      "$0 PostgreSQL 17 SQL RPCs for timeline math, Amazon Nova tool calling for narrative oaths, and PostgreSQL RLS so private drafts never leak to readers.",
+  },
 };
 
 export default function RootLayout({
@@ -42,10 +62,10 @@ export default function RootLayout({
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
             <p>
               <span className="font-serif text-sm text-zinc-300">LoreKeeper</span> ·
-              Relational Worldbuilding CRM &amp; Hybrid Canon Linter
+              Continuity Compiler &amp; Spoiler-Proof Wiki for Worldbuilders
             </p>
             <p className="font-mono text-[11px] text-zinc-500">
-              AWS Amplify Gen 3 · PostgreSQL 17 + RLS · Amazon Bedrock Converse
+              AWS Amplify Gen 3 · PostgreSQL 17 + RLS · Amazon Nova Tool Calling
             </p>
           </div>
         </footer>

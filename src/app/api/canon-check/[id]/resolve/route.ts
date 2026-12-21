@@ -4,6 +4,11 @@ import {
   createServiceServerClient,
   getServerSessionUser,
 } from "@/lib/amplify-server";
+import {
+  DEMO_SESSION_HEADER,
+  isSeededDemoEventId,
+  parseDemoSessionId,
+} from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
 import type { CanonCheck } from "@/lib/types";
@@ -46,6 +51,7 @@ export async function POST(
       );
     }
 
+    const demoSessionId = parseDemoSessionId(req.headers.get(DEMO_SESSION_HEADER));
     const admin = createServiceServerClient();
 
     const { data: checkRow, error: checkErr } = await admin
@@ -82,7 +88,24 @@ export async function POST(
         ? finding.suggested_fix_action
         : parsed.data.action;
 
-    const targetEventId = finding.suggested_fix_payload?.event_id ?? finding.event_id;
+    const targetEventId =
+      finding.suggested_fix_payload?.event_id ?? finding.event_id;
+
+    // Protect seeded canon events in The Shattered Reach from anonymous deletion or mutation
+    if (
+      worldRow.is_demo &&
+      chosenAction !== "dismiss" &&
+      isSeededDemoEventId(targetEventId)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Seeded canon events in The Shattered Reach are protected and cannot be deleted or mutated. Dismiss this finding or modify your own draft event instead.",
+        },
+        { status: 403 }
+      );
+    }
+
     let appliedSummary = "Dismissed finding";
 
     if (chosenAction === "move_event_year" && targetEventId) {
@@ -105,7 +128,8 @@ export async function POST(
       appliedSummary = "Marked event as Flashback";
     } else if (chosenAction === "remove_participant" && targetEventId) {
       const charId =
-        finding.suggested_fix_payload?.remove_character_id ?? finding.character_id;
+        finding.suggested_fix_payload?.remove_character_id ??
+        finding.character_id;
       if (charId) {
         const { error: delErr } = await admin
           .from("event_participants")
@@ -126,7 +150,6 @@ export async function POST(
 
     const nextStatus = chosenAction === "dismiss" ? "dismissed" : "resolved";
 
-    // Only update canon_check if it wasn't cascaded away by delete_event
     if (chosenAction !== "delete_event") {
       await admin
         .from("canon_checks")
@@ -137,7 +160,9 @@ export async function POST(
         .eq("id", finding.id);
     }
 
-    const bundle = await fetchWorldBundleById(admin, finding.world_id);
+    const bundle = await fetchWorldBundleById(admin, finding.world_id, {
+      demoSessionId: worldRow.is_demo ? demoSessionId : null,
+    });
     return NextResponse.json({
       resolved: true,
       appliedAction: chosenAction,

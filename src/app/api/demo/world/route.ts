@@ -4,7 +4,12 @@ import {
   createAnonServerClient,
   createServiceServerClient,
 } from "@/lib/amplify-server";
-import { DEMO_OWNER_ID, DEMO_WORLD_ID } from "@/lib/demo-scenarios";
+import {
+  DEMO_OWNER_ID,
+  DEMO_SESSION_HEADER,
+  DEMO_WORLD_ID,
+  parseDemoSessionId,
+} from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
 
@@ -20,10 +25,37 @@ const CreateDemoDraftSchema = z.object({
   participant_ids: z.array(z.string().uuid()).max(8).default([]),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const view = req.nextUrl.searchParams.get("view");
     const client = createAnonServerClient();
-    const bundle = await fetchWorldBundleById(client, DEMO_WORLD_ID);
+
+    // Public reader preview: strictly uses the anon PostgREST client with is_published = true
+    // so PostgreSQL Row-Level Security genuinely hides all private drafts.
+    if (view === "public") {
+      const bundle = await fetchWorldBundleById(client, DEMO_WORLD_ID, {
+        publishedOnly: true,
+      });
+      if (!bundle) {
+        return NextResponse.json(
+          { error: "Published demo world not found." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({
+        view: "public",
+        rlsRole: "anon",
+        bundle,
+      });
+    }
+
+    const demoSessionId = parseDemoSessionId(
+      req.headers.get(DEMO_SESSION_HEADER) ??
+        req.nextUrl.searchParams.get("sessionId")
+    );
+    const bundle = await fetchWorldBundleById(client, DEMO_WORLD_ID, {
+      demoSessionId,
+    });
 
     if (!bundle) {
       return NextResponse.json(
@@ -35,7 +67,7 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ bundle });
+    return NextResponse.json({ bundle, demoSessionId });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : String(err) },
@@ -64,27 +96,47 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const demoSessionId = parseDemoSessionId(req.headers.get(DEMO_SESSION_HEADER));
     const admin = createServiceServerClient();
     const input = parsed.data;
 
-    const { data: createdEvent, error: insertErr } = await admin
+    const basePayload = {
+      world_id: DEMO_WORLD_ID,
+      owner_id: DEMO_OWNER_ID,
+      location_id: input.location_id ?? null,
+      title: input.title,
+      year: input.year,
+      category: input.category,
+      summary: input.summary,
+      is_flashback: input.is_flashback,
+      is_published: false,
+    };
+
+    let insertRes = await admin
       .from("events")
-      .insert({
-        world_id: DEMO_WORLD_ID,
-        owner_id: DEMO_OWNER_ID,
-        location_id: input.location_id ?? null,
-        title: input.title,
-        year: input.year,
-        category: input.category,
-        summary: input.summary,
-        is_flashback: input.is_flashback,
-        is_published: false,
-      })
+      .insert(
+        (demoSessionId
+          ? { ...basePayload, demo_session_id: demoSessionId }
+          : basePayload) as Record<string, unknown>
+      )
       .select()
       .single();
 
-    if (insertErr || !createdEvent) {
-      throw new Error(insertErr?.message ?? "Failed to create draft event");
+    if (
+      insertRes.error &&
+      demoSessionId &&
+      String(insertRes.error.message ?? "").toLowerCase().includes("demo_session_id")
+    ) {
+      insertRes = await admin
+        .from("events")
+        .insert(basePayload)
+        .select()
+        .single();
+    }
+
+    const createdEvent = insertRes.data;
+    if (insertRes.error || !createdEvent) {
+      throw new Error(insertRes.error?.message ?? "Failed to create draft event");
     }
 
     if (input.participant_ids.length > 0) {
@@ -102,7 +154,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID);
+    const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID, {
+      demoSessionId,
+    });
     return NextResponse.json({ event: createdEvent, bundle }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

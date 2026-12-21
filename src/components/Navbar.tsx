@@ -25,7 +25,7 @@ export function Navbar() {
               LoreKeeper
             </div>
             <div className="text-[10px] font-mono uppercase tracking-widest text-amber-400/80 mt-0.5">
-              Canon Linter · Gen 3
+              Continuity Compiler · Gen 3
             </div>
           </div>
         </Link>
