@@ -16,7 +16,8 @@ const geistMono = Geist_Mono({
 const crimsonPro = Crimson_Pro({
   variable: "--font-crimson-pro",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
 });
 
 const SITE_URL = "https://lorekeeper-un9njv.amplify.app";
@@ -55,16 +56,17 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${crimsonPro.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0a0c10] text-zinc-100 selection:bg-amber-500/30 selection:text-amber-100">
+      <body className="min-h-full flex flex-col bg-[#0a0c10] text-stone-100">
         <Navbar />
         <main className="flex-1">{children}</main>
-        <footer className="border-t border-zinc-800/80 bg-[#080a0e] py-6 text-xs text-zinc-500">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
+        <footer className="border-t border-white/[0.07] bg-[#080a0e] py-7 text-xs text-stone-500">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
             <p>
-              <span className="font-serif text-sm text-zinc-300">LoreKeeper</span> ·
+              <span className="font-serif text-base text-stone-200">LoreKeeper</span>
+              <span className="mx-2 text-stone-700">·</span>
               Continuity Compiler &amp; Spoiler-Safe Wiki for Serialized Fiction
             </p>
-            <p className="font-mono text-[11px] text-zinc-500">
+            <p className="font-mono text-[11px] tabular-nums text-stone-500">
               AWS Amplify Gen 3 · PostgreSQL 17 SQL Compiler + Row-Level Security
             </p>
           </div>

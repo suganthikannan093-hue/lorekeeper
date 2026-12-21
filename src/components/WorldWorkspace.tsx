@@ -898,49 +898,56 @@ export function WorldWorkspace({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-8">
       {/* World Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-amber-300">
+      <div className="flex flex-col gap-5 border-b border-white/[0.07] pb-6 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-stone-400 tabular-nums">
+            <span className="uppercase tracking-[0.16em] text-amber-400">
               {mode === "demo"
-                ? "ISOLATED JUDGE SANDBOX · NO LOGIN"
-                : "CREATOR STUDIO · RLS PROTECTED"}
+                ? "Isolated Sandbox · No Login"
+                : "Creator Studio · RLS Protected"}
             </span>
-            <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 text-zinc-400">
+            <span className="text-stone-700">·</span>
+            <span>
               {bundle.factions.length} Factions · {bundle.characters.length} Characters ·{" "}
               {bundle.events.length} Events
             </span>
             {draftEvents.length > 0 && (
-              <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-0.5 text-purple-300">
-                {draftEvents.length} Private Draft{draftEvents.length === 1 ? "" : "s"}
-              </span>
+              <>
+                <span className="text-stone-700">·</span>
+                <span className="text-amber-300">
+                  {draftEvents.length} Private Draft{draftEvents.length === 1 ? "" : "s"}
+                </span>
+              </>
             )}
             {mode === "demo" && demoSessionId && (
-              <span
-                title="Each browser gets an isolated demo_session_id so concurrent judges never clobber each other."
-                className="rounded-full border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-500"
-              >
-                session:{demoSessionId.slice(-6)}
-              </span>
+              <>
+                <span className="text-stone-700">·</span>
+                <span
+                  title="Each browser gets an isolated demo_session_id so concurrent visitors never clobber each other."
+                  className="text-stone-500"
+                >
+                  session:{demoSessionId.slice(-6)}
+                </span>
+              </>
             )}
           </div>
-          <h1 className="mt-2 font-serif text-3xl sm:text-4xl font-bold tracking-tight text-zinc-100">
+          <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-stone-100">
             {bundle.world.name}
           </h1>
-          <p className="mt-1 max-w-3xl text-sm text-zinc-400">
+          <p className="max-w-prose text-sm text-stone-400 leading-relaxed">
             {bundle.world.summary || bundle.world.tagline}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {bundle.world.is_published && (
             <a
               href={`/world/${bundle.world.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:border-emerald-400/70 hover:bg-emerald-500/20 transition"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/[0.08] px-3 py-2 text-xs font-medium text-emerald-200 hover:border-emerald-400/60 hover:bg-emerald-500/15 transition"
             >
               <BookOpen className="h-3.5 w-3.5" />
               Open Public SSR Wiki ↗
@@ -950,7 +957,7 @@ export function WorldWorkspace({
             <button
               type="button"
               onClick={() => setImportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-stone-200 hover:bg-white/[0.07] transition cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
               Import CSV / Markdown
@@ -960,7 +967,7 @@ export function WorldWorkspace({
             type="button"
             onClick={handleRunCanonCheck}
             disabled={busyAction !== null}
-            className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-60 transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-stone-950 shadow-sm hover:bg-amber-400 disabled:opacity-60 transition cursor-pointer"
           >
             {busyAction === "canon-check" ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -986,11 +993,11 @@ export function WorldWorkspace({
           />
 
           {/* Compact Secondary Sandbox Controls + Custom Rules + Inline Fact Editor */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#0d1016] p-5 space-y-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-zinc-400">
-                <Terminal className="h-3.5 w-3.5 text-amber-400" />
-                Quick Presets &amp; Sandbox Controls
+              <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-stone-400">
+                <Terminal className="h-3.5 w-3.5 text-amber-400/80" />
+                Sample Presets &amp; Sandbox Controls
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1045,10 +1052,10 @@ export function WorldWorkspace({
               onDeleteRule={handleDeleteCustomRule}
             />
 
-          {/* Inline Editable Live Sandbox (kills "scripted toy" doubt) */}
-          <div className="rounded-xl border border-sky-500/30 bg-sky-950/15 p-3.5 space-y-3">
+          {/* Inline Editable Live Sandbox */}
+          <div className="rounded-lg border border-white/[0.08] bg-[#0c0f14] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-sky-300">
+              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-stone-300">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 Live Sandbox Editor — Edit Arbitrary Facts &amp; Recompile in PostgreSQL 17
               </div>
@@ -1563,156 +1570,161 @@ export function WorldWorkspace({
                 return (
                   <div
                     key={finding.id}
-                    className={`rounded-2xl border p-5 space-y-4 ${
+                    className={`rounded-xl border border-white/[0.08] border-l-2 bg-[#0f1218] p-5 sm:p-6 space-y-4 shadow-[0_8px_28px_rgba(0,0,0,0.28)] ${
                       finding.severity === "critical"
-                        ? "border-red-500/40 bg-red-950/15"
-                        : "border-amber-500/40 bg-amber-950/15"
+                        ? "border-l-red-400/85"
+                        : "border-l-amber-400/85"
                     }`}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
-                            {ruleId}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-mono font-medium ${
-                              isSql
-                                ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
-                                : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                            }`}
-                          >
-                            {isSql ? (
-                              <Database className="h-3 w-3" />
-                            ) : (
-                              <Cpu className="h-3 w-3" />
-                            )}
-                            {isSql
-                              ? "PostgreSQL 17 RPC · $0"
-                              : `Amazon Nova Converse (${finding.model_id})`}
-                          </span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-mono uppercase ${
-                              finding.severity === "critical"
-                                ? "bg-red-500/20 text-red-300"
-                                : "bg-amber-500/20 text-amber-300"
-                            }`}
-                          >
-                            {finding.severity}
-                          </span>
-                          <span className="font-mono text-[11px] text-zinc-500">
-                            {finding.contradiction_type}
-                          </span>
-                        </div>
-                        <h3 className="font-serif text-xl font-semibold text-zinc-100">
-                          {finding.title}
-                        </h3>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums">
+                        <span
+                          className={`font-semibold ${
+                            finding.severity === "critical"
+                              ? "text-red-300"
+                              : "text-amber-300"
+                          }`}
+                        >
+                          {ruleId}
+                        </span>
+                        <span className="text-stone-700">·</span>
+                        <span
+                          className={`uppercase tracking-wider text-[10px] ${
+                            finding.severity === "critical"
+                              ? "text-red-400/90"
+                              : "text-amber-400/90"
+                          }`}
+                        >
+                          {finding.severity}
+                        </span>
+                        <span className="text-stone-700">·</span>
+                        <span className="inline-flex items-center gap-1 text-stone-400">
+                          {isSql ? (
+                            <Database className="h-3 w-3 text-emerald-400/80" />
+                          ) : (
+                            <Cpu className="h-3 w-3 text-amber-400/80" />
+                          )}
+                          {isSql
+                            ? "PostgreSQL 17 · $0"
+                            : `Amazon Nova (${finding.model_id})`}
+                        </span>
+                        <span className="text-stone-700">·</span>
+                        <span className="text-stone-500">
+                          {finding.contradiction_type}
+                        </span>
                       </div>
+                      <h3 className="font-serif text-xl sm:text-2xl font-semibold text-stone-100 leading-snug">
+                        {finding.title}
+                      </h3>
                     </div>
 
-                    <p className="text-sm text-zinc-300 leading-relaxed">
+                    <p className="text-sm text-stone-300 leading-relaxed max-w-prose">
                       {finding.explanation}
                     </p>
 
                     {/* Side-by-Side Conflicting Records Diagnostic */}
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2">
-                        <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-lg border border-white/[0.07] bg-[#090b0f] px-3.5 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400/90">
                           Established Canon Record
                         </div>
-                        <div className="mt-1 font-mono text-xs text-zinc-200">
+                        <div className="mt-1 font-mono text-xs tabular-nums text-stone-200">
                           {canonRecordSummary}
                         </div>
                       </div>
-                      <div className="rounded-lg border border-red-500/30 bg-zinc-950/70 px-3 py-2">
-                        <div className="font-mono text-[10px] uppercase tracking-wider text-red-300">
+                      <div className="rounded-lg border border-red-500/25 bg-[#090b0f] px-3.5 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-red-300/90">
                           Conflicting Draft Record
                         </div>
-                        <div className="mt-1 font-mono text-xs text-zinc-200">
+                        <div className="mt-1 font-mono text-xs tabular-nums text-stone-200">
                           {draftRecordSummary}
                         </div>
                       </div>
                     </div>
 
                     {/* 1-Click Fix + Intentional Exception Actions */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      {!isProtectedSeed &&
-                        finding.suggested_fix_action !== "dismiss" && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleResolveFinding(finding, "apply_suggested")
-                            }
-                            disabled={busyAction !== null}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition cursor-pointer"
-                          >
-                            {busyAction ===
-                            `resolve:${finding.id}:apply_suggested` ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Wrench className="h-3.5 w-3.5" />
-                            )}
-                            1-Click Fix: {finding.suggested_fix_label}
-                          </button>
-                        )}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.06] pt-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isProtectedSeed &&
+                          finding.suggested_fix_action !== "dismiss" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleResolveFinding(finding, "apply_suggested")
+                              }
+                              disabled={busyAction !== null}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400/95 px-3.5 py-1.5 text-xs font-semibold text-stone-950 hover:bg-emerald-300 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              {busyAction ===
+                              `resolve:${finding.id}:apply_suggested` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Wrench className="h-3.5 w-3.5" />
+                              )}
+                              1-Click Fix: {finding.suggested_fix_label}
+                            </button>
+                          )}
 
-                      {!isProtectedSeed &&
-                        finding.suggested_fix_payload?.alt_mark_flashback && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleResolveFinding(finding, "mark_flashback")
-                            }
-                            disabled={busyAction !== null}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 transition cursor-pointer"
-                          >
-                            <History className="h-3.5 w-3.5 text-amber-400" />
-                            Mark as Flashback
-                          </button>
-                        )}
+                        {!isProtectedSeed &&
+                          finding.suggested_fix_payload?.alt_mark_flashback && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleResolveFinding(finding, "mark_flashback")
+                              }
+                              disabled={busyAction !== null}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-white/[0.08] disabled:opacity-50 transition cursor-pointer"
+                            >
+                              <History className="h-3.5 w-3.5 text-amber-400" />
+                              Mark as Flashback
+                            </button>
+                          )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isExceptionFormOpen) {
-                            setExceptionTargetId(null);
-                          } else {
-                            setExceptionTargetId(finding.id);
-                            setExceptionReason(
-                              finding.contradiction_type === "sworn_vow_conflict"
-                                ? "deliberate_oath_break"
-                                : "ghost_resurrection"
-                            );
-                          }
-                        }}
-                        disabled={busyAction !== null}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 transition cursor-pointer"
-                      >
-                        <BookmarkCheck className="h-3.5 w-3.5 text-sky-300" />
-                        Intentional Exception
-                      </button>
-
-                      {!isProtectedSeed && targetEventId && (
                         <button
                           type="button"
-                          onClick={() =>
-                            handleResolveFinding(finding, "delete_event")
-                          }
+                          onClick={() => {
+                            if (isExceptionFormOpen) {
+                              setExceptionTargetId(null);
+                            } else {
+                              setExceptionTargetId(finding.id);
+                              setExceptionReason(
+                                finding.contradiction_type === "sworn_vow_conflict"
+                                  ? "deliberate_oath_break"
+                                  : "ghost_resurrection"
+                              );
+                            }
+                          }}
                           disabled={busyAction !== null}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20 disabled:opacity-50 transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/[0.09] px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/18 disabled:opacity-50 transition cursor-pointer"
                         >
-                          Delete Draft Event
+                          <BookmarkCheck className="h-3.5 w-3.5 text-amber-300" />
+                          Intentional Exception
                         </button>
-                      )}
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleResolveFinding(finding, "dismiss")}
-                        disabled={busyAction !== null}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
-                      >
-                        Dismiss
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {!isProtectedSeed && targetEventId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleResolveFinding(finding, "delete_event")
+                            }
+                            disabled={busyAction !== null}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-red-300/80 hover:text-red-200 hover:bg-red-500/10 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            Delete Draft
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleResolveFinding(finding, "dismiss")}
+                          disabled={busyAction !== null}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-stone-500 hover:text-stone-200 transition cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
                     </div>
 
                     {/* Inline Intentional Exception Form */}

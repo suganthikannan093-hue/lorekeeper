@@ -7,45 +7,37 @@ import {
   Lock,
   SearchCheck,
   ShieldCheck,
-  Terminal,
 } from "lucide-react";
 
 export default function HomePage() {
   return (
-    <div className="relative overflow-hidden">
-      {/* Subtle atmospheric glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[780px] -translate-x-1/2 rounded-full bg-amber-500/10 blur-[120px]"
-      />
-
-      <section className="relative mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 lg:pt-24">
+    <div className="relative">
+      {/* Above-the-Fold Hero + Literary Compiler Specimen */}
+      <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 lg:pt-16">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-mono text-amber-300">
-            <Terminal className="h-3.5 w-3.5" />
-            AWS Amplify Gen 3 · PostgreSQL 17 Continuity Compiler + Row-Level Security
-          </div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-amber-400/90">
+            AWS Amplify Gen 3 · PostgreSQL 17 + Row-Level Security
+          </p>
 
-          <h1 className="mt-6 font-serif text-5xl sm:text-6xl font-bold tracking-tight text-zinc-100 leading-[1.05]">
+          <h1 className="mt-4 font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.025em] text-stone-100 leading-[1.06]">
             A Continuity Compiler for{" "}
-            <span className="text-amber-400">Serialized Fiction &amp; Campaigns</span>
+            <span className="italic text-amber-300">Serialized Fiction</span>
           </h1>
 
-          <p className="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed">
-            <span className="text-zinc-200 font-medium">
+          <p className="mx-auto mt-4 max-w-2xl text-base sm:text-lg text-stone-400 leading-relaxed">
+            <span className="text-stone-100 font-medium">
               Other tools remember your world; LoreKeeper checks whether it still makes
               sense.
             </span>{" "}
-            Built for serialized-fiction authors and campaign GMs publishing recurring
-            chapters, PostgreSQL 17 catches dead commanders, destroyed cities, broken
-            character vows, and your own custom rules before readers do—while Row-Level
-            Security keeps unpublished drafts out of your reader wiki.
+            PostgreSQL 17 catches dead commanders, destroyed cities, broken vows, and
+            author-defined rules before publication—while Row-Level Security keeps
+            private drafts out of your reader wiki.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/demo"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-zinc-950 shadow-xl shadow-amber-500/20 hover:bg-amber-400 transition"
+              className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-sm hover:bg-amber-400 transition"
             >
               <SearchCheck className="h-4 w-4" />
               Try Live Demo (No Sign-Up)
@@ -54,133 +46,183 @@ export default function HomePage() {
 
             <Link
               href="/world/shattered-reach"
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900/80 px-5 py-3 text-sm font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-200 transition"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-stone-200 hover:border-amber-500/40 hover:text-amber-200 transition"
             >
               <BookOpen className="h-4 w-4" />
-              Browse Public Wiki (SSR)
+              Read Public Wiki (SSR)
             </Link>
 
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-5 py-3 text-sm font-medium text-zinc-400 hover:text-zinc-100 hover:border-zinc-700 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-stone-400 hover:text-stone-100 transition"
             >
-              Open Creator Studio
+              Creator Studio →
             </Link>
           </div>
         </div>
 
-        {/* SQL-First Compiler Architecture Preview */}
-        <div className="mx-auto mt-14 max-w-4xl rounded-2xl border border-zinc-800 bg-[#0d1017] p-6 shadow-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
-            <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-              <span className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-              <span className="ml-2">
-                SQL-First Compiler Architecture · POST /api/canon-check
-              </span>
-            </div>
-            <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 font-mono text-[11px] text-amber-300">
-              5 Built-In SQL Rules + Custom Rules · $0 LLM Tokens
+        {/* Above-the-Fold Literary Compiler Specimen */}
+        <div className="mx-auto mt-11 max-w-4xl rounded-xl border border-white/[0.09] bg-[#0f1218] shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0c0f14] px-5 py-3">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+              Chapter Draft · The Shattered Reach
+            </span>
+            <span className="font-mono text-[11px] tabular-nums text-emerald-400">
+              PostgreSQL 17 RPC · 36 ms · $0 LLM tokens
             </span>
           </div>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/15 p-4">
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-sky-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Database className="h-3.5 w-3.5" />
-                  Core Engine · PostgreSQL 17 SQL RPC ($0)
-                </span>
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                  LIVE
-                </span>
+          <div className="px-5 py-5 border-b border-white/[0.07]">
+            <p className="font-serif text-lg sm:text-xl leading-relaxed text-stone-200">
+              &ldquo;In{" "}
+              <span className="rounded-sm bg-amber-500/15 px-1 text-amber-200 border-b border-amber-400/60 tabular-nums">
+                Year 405
+              </span>
+              ,{" "}
+              <span className="rounded-sm bg-red-500/15 px-1 text-red-200 border-b border-red-400/60">
+                Lord Varyn Solis
+              </span>{" "}
+              leads the{" "}
+              <span className="rounded-sm bg-amber-500/15 px-1 text-amber-200 border-b border-amber-400/60">
+                artillery
+              </span>{" "}
+              siege of Ashfield while{" "}
+              <span className="rounded-sm bg-sky-500/15 px-1 text-sky-200 border-b border-sky-400/60">
+                Elder Mira
+              </span>{" "}
+              directs the cannons.&rdquo;
+            </p>
+          </div>
+
+          <div className="divide-y divide-white/[0.06]">
+            <div className="flex flex-col gap-2 border-l-2 border-l-red-400/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  <span className="font-semibold text-red-300">CANON-001</span>
+                  <span className="text-stone-600">·</span>
+                  <span className="text-stone-400">Posthumous Participation</span>
+                </div>
+                <p className="text-sm text-stone-200">
+                  Lord Varyn Solis died in{" "}
+                  <span className="font-mono tabular-nums text-stone-100">AS 402</span>{" "}
+                  — appears{" "}
+                  <span className="font-mono tabular-nums text-red-300">3 years</span>{" "}
+                  after recorded death.
+                </p>
               </div>
-              <h3 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
-                CANON-001..005 &amp; Author-Defined Rules
-              </h3>
-              <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                5 built-in SQL checks catch posthumous characters (CANON-001), pre-birth
-                appearances (CANON-002), razed or unbuilt locations (CANON-003/004), and
-                broken sworn vows like Elder Mira&apos;s Bloodless Oath (CANON-005)—plus
-                custom rules you define in <code className="text-sky-200">canon_rules</code>.
-              </p>
-              <div className="mt-3 font-mono text-[11px] text-emerald-300">
-                → 1-Click Fix or Intentional Exception (Ghost / Flashback / Oath Break)
-              </div>
+              <span className="shrink-0 font-mono text-[11px] text-emerald-300">
+                1-Click Fix → Year 401 · or Ghost Exception
+              </span>
             </div>
 
-            <div className="rounded-xl border border-purple-500/30 bg-purple-950/15 p-4">
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-purple-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Cpu className="h-3.5 w-3.5" />
-                  Optional Pass · Amazon Nova Converse
-                </span>
-                <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200">
-                  OPTIONAL · ZOD
-                </span>
+            <div className="flex flex-col gap-2 border-l-2 border-l-amber-400/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                  <span className="font-semibold text-amber-300">CANON-005</span>
+                  <span className="text-stone-600">·</span>
+                  <span className="text-stone-400">Sworn Vow Violation</span>
+                </div>
+                <p className="text-sm text-stone-200">
+                  Elder Mira&apos;s Bloodless Oath forbids{" "}
+                  <code className="font-mono text-xs text-amber-200">artillery</code>.
+                </p>
               </div>
-              <h3 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
-                Subtle Prose &amp; Voice Review (When Enabled)
-              </h3>
-              <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                An optional Converse API <code className="text-purple-200">toolConfig</code>{" "}
-                pass with Zod validation checks subtler narrative tone when Bedrock is
-                authorized—protected by a circuit breaker so the live app stays fast and
-                honest on deterministic SQL when restricted.
-              </p>
-              <div className="mt-3 font-mono text-[11px] text-purple-300">
-                → Inspectable schema &amp; unit tests in /demo drawer
-              </div>
+              <span className="shrink-0 font-mono text-[11px] text-emerald-300">
+                1-Click Fix → Remove tag · or Oath Break
+              </span>
             </div>
           </div>
         </div>
+      </section>
 
-        {/* 3 Architectural Pillars */}
-        <div className="mt-16 grid gap-6 md:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/40 p-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
-              <Database className="h-5 w-5" />
+      {/* Editorial Pillars */}
+      <section className="border-t border-white/[0.07] bg-[#0c0e13]">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 space-y-14">
+          <div className="grid gap-10 md:grid-cols-3">
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-amber-400/90">
+                <Database className="h-3.5 w-3.5" />
+                01 · Relational Canon
+              </div>
+              <h2 className="font-serif text-2xl font-semibold text-stone-100">
+                Compiled in PostgreSQL 17
+              </h2>
+              <p className="text-sm text-stone-400 leading-relaxed max-w-prose">
+                Five built-in rules (<code className="text-stone-300">CANON-001..005</code>)
+                plus author-defined <code className="text-stone-300">canon_rules</code>{" "}
+                execute inside a single <code className="text-stone-300">SECURITY INVOKER</code>{" "}
+                SQL RPC at zero token cost.
+              </p>
             </div>
-            <h2 className="mt-4 font-serif text-2xl font-semibold text-zinc-100">
-              Relational by Nature
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              Built on Amplify Gen 3&apos;s serverless PostgreSQL 17 with normalized foreign
-              keys across Worlds, Factions, Locations, Characters, Events, Participants,
-              Relationships, and Author-Defined Rules—compiled inside a{" "}
-              <code className="text-zinc-300">SECURITY INVOKER</code> SQL RPC.
-            </p>
+
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-amber-400/90">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                02 · Author Intent First
+              </div>
+              <h2 className="font-serif text-2xl font-semibold text-stone-100">
+                Fixes &amp; Intentional Exceptions
+              </h2>
+              <p className="text-sm text-stone-400 leading-relaxed max-w-prose">
+                Fiction has ghosts, flashbacks, and deliberate oath-breaking. Repair a
+                mistake in one click, or record an Intentional Exception with your author
+                note—never let an AI rewrite your prose.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-amber-400/90">
+                <Lock className="h-3.5 w-3.5" />
+                03 · Spoiler Shield
+              </div>
+              <h2 className="font-serif text-2xl font-semibold text-stone-100">
+                Row-Level Security Wikis
+              </h2>
+              <p className="text-sm text-stone-400 leading-relaxed max-w-prose">
+                PostgreSQL Row-Level Security filters unpublished drafts and continuity
+                warnings at the database boundary so your public SSR reader wiki stays
+                100% spoiler-free.
+              </p>
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/40 p-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
-              <ShieldCheck className="h-5 w-5" />
+          {/* Quiet Two-Layer Architecture Note */}
+          <div className="grid gap-6 border-t border-white/[0.07] pt-10 md:grid-cols-2">
+            <div className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 space-y-2">
+              <div className="flex items-center justify-between font-mono text-[11px]">
+                <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                  <Database className="h-3.5 w-3.5" />
+                  Layer 1 · Core SQL Engine (Live)
+                </span>
+                <span className="tabular-nums text-stone-400">$0 · ~35 ms</span>
+              </div>
+              <h3 className="font-serif text-lg font-semibold text-stone-100">
+                Deterministic Timeline, Location, Vow &amp; Custom Rules
+              </h3>
+              <p className="text-xs text-stone-400 leading-relaxed">
+                Runs on every save and paste in <code className="text-stone-300">/demo</code>{" "}
+                and Creator Studio—verifying lifespans, city lifecycles, sworn vows, and
+                your own <code className="text-stone-300">CANON-CUSTOM</code> constraints.
+              </p>
             </div>
-            <h2 className="mt-4 font-serif text-2xl font-semibold text-zinc-100">
-              Paste Prose, Compile Canon
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              Paste a chapter draft directly in <code className="text-zinc-300">/demo</code>{" "}
-              to highlight entities live, catch contradictions across 5 built-in rules plus
-              custom rules at $0 token cost, apply 1-click fixes, or record deliberate
-              Intentional Exceptions like ghosts and flashbacks.
-            </p>
-          </div>
 
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/40 p-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-              <Lock className="h-5 w-5" />
+            <div className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 space-y-2">
+              <div className="flex items-center justify-between font-mono text-[11px]">
+                <span className="inline-flex items-center gap-1.5 text-stone-300">
+                  <Cpu className="h-3.5 w-3.5 text-amber-400/80" />
+                  Layer 2 · Optional Amazon Nova Pass
+                </span>
+                <span className="text-stone-500">Zod + Circuit Breaker</span>
+              </div>
+              <h3 className="font-serif text-lg font-semibold text-stone-100">
+                Inspectable Converse Tool Schema (When Enabled)
+              </h3>
+              <p className="text-xs text-stone-400 leading-relaxed">
+                An optional Bedrock Converse <code className="text-stone-300">toolConfig</code>{" "}
+                pass checks subtler prose tone when authorized—and skips honestly without
+                simulating AI output when account access is restricted.
+              </p>
             </div>
-            <h2 className="mt-4 font-serif text-2xl font-semibold text-zinc-100">
-              Spoiler-Safe RLS Public Wikis
-            </h2>
-            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              PostgreSQL Row-Level Security keeps unpublished plot twists and continuity
-              warnings strictly private to the creator while serving published canon as a
-              clean, shareable SSR wiki—verifiable live inside the{" "}
-              <code className="text-zinc-300">/demo</code> split preview.
-            </p>
           </div>
         </div>
       </section>

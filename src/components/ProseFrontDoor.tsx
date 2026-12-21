@@ -32,11 +32,11 @@ interface ProseFrontDoorProps {
 }
 
 const SPAN_STYLES: Record<ProseHighlightSpan["kind"], string> = {
-  year: "bg-amber-500/20 text-amber-200 border-b border-amber-400/70 px-1 rounded-sm",
-  character: "bg-cyan-500/20 text-cyan-200 border-b border-cyan-400/70 px-1 rounded-sm",
-  location: "bg-emerald-500/20 text-emerald-200 border-b border-emerald-400/70 px-1 rounded-sm",
-  tag: "bg-rose-500/20 text-rose-200 border-b border-rose-400/70 px-1 rounded-sm",
-  flashback: "bg-purple-500/20 text-purple-200 border-b border-purple-400/70 px-1 rounded-sm",
+  year: "bg-amber-500/18 text-amber-200 border-b border-amber-400/60 px-1 rounded-sm tabular-nums",
+  character: "bg-sky-500/18 text-sky-200 border-b border-sky-400/60 px-1 rounded-sm",
+  location: "bg-emerald-500/18 text-emerald-200 border-b border-emerald-400/60 px-1 rounded-sm",
+  tag: "bg-rose-500/18 text-rose-200 border-b border-rose-400/60 px-1 rounded-sm",
+  flashback: "bg-violet-500/18 text-violet-200 border-b border-violet-400/60 px-1 rounded-sm",
 };
 
 function yamlString(val: string): string {
@@ -129,24 +129,27 @@ export function ProseFrontDoor({
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-zinc-900/95 to-zinc-950 p-5 space-y-4"
+      className="rounded-xl border border-white/[0.1] border-t-2 border-t-amber-500/70 bg-[#0f1218] p-5 sm:p-6 space-y-4 shadow-[0_12px_36px_rgba(0,0,0,0.3)]"
     >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-amber-400">
             <BookOpenText className="h-3.5 w-3.5" />
-            Paste a Chapter Draft — Compile Prose Against Canon
+            Step 1 · Paste a Chapter Draft
           </div>
-          <p className="mt-1 text-xs text-zinc-400">
+          <h2 className="mt-1 font-serif text-2xl font-semibold text-stone-100">
+            Compile Prose Against Living Canon
+          </h2>
+          <p className="mt-1 max-w-prose text-xs text-stone-400 leading-relaxed">
             Edit any character, year, location, or action below. LoreKeeper highlights
-            extracted entities live and compiles your draft against PostgreSQL 17 rules in
-            milliseconds for $0 LLM tokens.
+            matched canon entities live and checks your draft in PostgreSQL 17 at $0 LLM
+            tokens.
           </p>
         </div>
         <button
           type="button"
           onClick={() => onProseChange(DEFAULT_DEMO_PROSE)}
-          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+          className="inline-flex items-center gap-1.5 self-start rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-stone-300 hover:bg-white/[0.07] transition cursor-pointer"
         >
           <RotateCcw className="h-3 w-3" />
           Reset Example
@@ -158,23 +161,23 @@ export function ProseFrontDoor({
         value={prose}
         onChange={(e) => onProseChange(e.target.value)}
         placeholder="Paste a paragraph from your next chapter (e.g., In Year 405, Lord Varyn Solis leads the artillery siege of Ashfield while Elder Mira directs the cannons.)"
-        className="w-full rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
+        className="w-full rounded-lg border border-white/[0.1] bg-[#090b0f] px-4 py-3 font-serif text-base sm:text-lg leading-relaxed text-stone-100 placeholder:text-stone-600 focus:border-amber-500/60 focus:outline-none"
       />
 
       {/* Live Highlighted Prose Spans */}
       {prose.trim().length > 0 && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
-            <span>LIVE EXTRACTED PROSE SPANS (BEFORE SAVING)</span>
-            <span className="flex flex-wrap items-center gap-2 text-[10px]">
-              <span className="text-amber-300">■ Year</span>
-              <span className="text-cyan-300">■ Character</span>
-              <span className="text-emerald-300">■ Location</span>
-              <span className="text-rose-300">■ Action Tag</span>
+        <div className="rounded-lg border border-white/[0.07] bg-[#0b0d12] px-4 py-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-stone-500">
+            <span>Extracted Entities (Preview Before Saving)</span>
+            <span className="flex flex-wrap items-center gap-3">
+              <span className="text-amber-300">● Year</span>
+              <span className="text-sky-300">● Character</span>
+              <span className="text-emerald-300">● Location</span>
+              <span className="text-rose-300">● Action Tag</span>
             </span>
           </div>
 
-          <p className="text-sm leading-relaxed text-zinc-300">
+          <p className="font-serif text-base leading-relaxed text-stone-200 max-w-prose">
             {highlightedParts.map((part, idx) =>
               part.span ? (
                 <span
@@ -190,58 +193,53 @@ export function ProseFrontDoor({
             )}
           </p>
 
-          {/* Structured Entity Pills */}
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-amber-200">
-              <Calendar className="h-3 w-3" />
+          {/* Compact Entity Summary Strip */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-white/[0.06] pt-2.5 text-xs text-stone-300">
+            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-amber-300">
+              <Calendar className="h-3 w-3 opacity-80" />
               {bundle.world.era_label} {preview.year}
             </span>
 
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-200">
-              <MapPin className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 text-emerald-300">
+              <MapPin className="h-3 w-3 opacity-80" />
               {preview.location_name ?? "No location matched"}
             </span>
 
             {preview.participants.length > 0 ? (
-              preview.participants.map((p) => (
-                <span
-                  key={p.character_id}
-                  className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-cyan-200"
-                >
-                  <Users className="h-3 w-3" />
-                  {p.character_name}
-                </span>
-              ))
+              <span className="inline-flex items-center gap-1.5 text-sky-200">
+                <Users className="h-3 w-3 opacity-80" />
+                {preview.participants.map((p) => p.character_name).join(", ")}
+              </span>
             ) : (
-              <span className="text-zinc-500 italic">No known characters matched</span>
+              <span className="text-stone-500 italic">No known characters matched</span>
             )}
 
             {preview.event_tags.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 font-mono text-rose-200"
+                className="inline-flex items-center gap-1 font-mono text-[11px] text-rose-300"
               >
-                <Tag className="h-3 w-3" />#{tag}
+                <Tag className="h-3 w-3 opacity-80" />#{tag}
               </span>
             ))}
           </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[11px] text-zinc-400">
-          Tip: Try changing <code className="text-amber-300">Ashfield</code> to{" "}
-          <code className="text-amber-300">Khazara</code> (razed in 402) or{" "}
-          <code className="text-amber-300">Year 405</code> to{" "}
-          <code className="text-amber-300">Year 401</code>.
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <span className="text-xs text-stone-500">
+          Try changing <code className="font-mono text-stone-300">Ashfield</code> to{" "}
+          <code className="font-mono text-stone-300">Khazara</code> (razed in 402) or{" "}
+          <code className="font-mono text-stone-300">Year 405</code> to{" "}
+          <code className="font-mono text-stone-300">Year 401</code>.
         </span>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={handleExportMarkdown}
             disabled={prose.trim().length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:border-amber-500/40 hover:text-amber-200 disabled:opacity-50 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-stone-200 hover:border-amber-500/40 hover:text-amber-200 disabled:opacity-50 transition cursor-pointer"
           >
             <Download className="h-3.5 w-3.5 text-amber-400" />
             Export Verified .md
@@ -250,12 +248,12 @@ export function ProseFrontDoor({
           <button
             type="submit"
             disabled={busyAction !== null || prose.trim().length < 15}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 shadow-lg shadow-amber-500/20 hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-stone-950 shadow-sm hover:bg-amber-400 disabled:opacity-50 transition cursor-pointer"
           >
             {isCompiling ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="h-3.5 w-3.5" />
             )}
             Compile Prose &amp; Check Canon
           </button>

@@ -2,7 +2,12 @@
 
 :root {
   --background: #0a0c10;
-  --foreground: #f4f4f5;
+  --foreground: #f2f0ec;
+  --surface-0: #0a0c10;
+  --surface-1: #0f1218;
+  --surface-2: #151922;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --accent-amber: #f59e0b;
 }
 
 @theme inline {
@@ -13,8 +18,60 @@
   --font-serif: var(--font-crimson-pro);
 }
 
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+/* Impeccable typography & browser-surface polish */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+::selection {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fef3c7;
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--accent-amber);
+}
+
+:focus-visible {
+  outline: 2px solid rgba(245, 158, 11, 0.65);
+  outline-offset: 2px;
+}
+
+/* Subtle obsidian scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0a0c10;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.45);
 }

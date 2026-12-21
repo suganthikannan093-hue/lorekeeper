@@ -6,7 +6,7 @@ import { BookOpen, Compass, ShieldCheck, Terminal } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/demo", label: "Live Demo", icon: Terminal },
-  { href: "/world/shattered-reach", label: "Public Wiki (SSR)", icon: BookOpen },
+  { href: "/world/shattered-reach", label: "Public Wiki", icon: BookOpen },
   { href: "/dashboard", label: "Creator Studio", icon: Compass },
 ];
 
@@ -14,23 +14,23 @@ export function Navbar() {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-[#0a0c10]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-400 transition group-hover:bg-amber-500/20">
-            <ShieldCheck className="h-5 w-5" />
+    <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#0a0c10]/90 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <Link href="/" className="flex items-center gap-3 group">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-amber-500/35 bg-amber-500/[0.08] text-amber-400 transition group-hover:border-amber-400/60 group-hover:bg-amber-500/15">
+            <ShieldCheck className="h-4 w-4" />
           </div>
-          <div>
-            <div className="font-serif text-xl font-semibold tracking-tight text-zinc-100 leading-none">
+          <div className="flex flex-col">
+            <span className="font-serif text-xl font-semibold tracking-tight text-stone-100 leading-none">
               LoreKeeper
-            </div>
-            <div className="text-[10px] font-mono uppercase tracking-widest text-amber-400/80 mt-0.5">
-              Continuity Compiler · Gen 3
-            </div>
+            </span>
+            <span className="mt-0.5 text-[10px] font-mono uppercase tracking-[0.18em] text-stone-400">
+              Continuity Compiler
+            </span>
           </div>
         </Link>
 
-        <nav className="flex items-center gap-1 sm:gap-2">
+        <nav className="flex items-center gap-1">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active =
               pathname === href ||
@@ -41,11 +41,11 @@ export function Navbar() {
                 href={href}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                   active
-                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                    : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-transparent"
+                    ? "bg-amber-500/12 text-amber-200 border border-amber-500/30"
+                    : "text-stone-400 hover:text-stone-100 hover:bg-white/[0.04] border border-transparent"
                 }`}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{label}</span>
               </Link>
             );
