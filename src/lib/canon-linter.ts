@@ -8,6 +8,8 @@ import type { createServiceServerClient } from "./amplify-server";
 type AnyBackendClient = ReturnType<typeof createServiceServerClient>;
 import {
   BEDROCK_CONTRADICTION_TYPES,
+  BEDROCK_SKIPPED_MESSAGE,
+  deduplicateFindings,
   BEDROCK_REQUIRED_FIELDS,
   BEDROCK_TOOL_CONFIG,
   DEFAULT_BEDROCK_MODEL_ID,
@@ -155,7 +157,7 @@ function buildWorldContextPrompt(
 
 export function getBedrockConfig() {
   const region =
-    process.env.BEDROCK_REGION || process.env.AWS_REGION || "us-east-1";
+    process.env.BEDROCK_REGION || process.env.AWS_REGION || "ap-southeast-2";
   const modelId =
     process.env.BEDROCK_MODEL_ID ||
     process.env.AI_MODEL_ID ||
@@ -284,7 +286,7 @@ async function runBedrockConverseLinter(
 
     if (isBedrockAuthOrPolicyError(msg)) {
       tripBedrockCircuit(
-        "Amazon Nova Converse implemented; model invocation restricted on this AWS deployment (auto-paused for instant SQL checks)."
+        BEDROCK_SKIPPED_MESSAGE
       );
     }
 
@@ -377,18 +379,31 @@ export async function runHybridCanonLinter(params: {
       .map((c) => findingKey(c.event_id, c.character_id, c.contradiction_type))
   );
 
-  const sqlRows = allSqlRows.filter(
-    (row) => !exceptionKeys.has(findingKey(row.event_id, row.character_id, row.contradiction_type))
+  const sqlRows = deduplicateFindings(
+    allSqlRows.filter(
+      (row) =>
+        !exceptionKeys.has(
+          findingKey(row.event_id, row.character_id, row.contradiction_type)
+        )
+    )
   );
 
   // 2. Layer 2: Optional Amazon Bedrock Converse deep prose pass (circuit-breaker protected)
   const bedrockRes = await runBedrockConverseLinter(bundle, sqlRows);
 
-  const filteredBedrockFindings = bedrockRes.findings.filter((f) => {
-    const evId = isValidUuid(f.event_id) && validEventIds.has(f.event_id) ? f.event_id : null;
-    const chId = isValidUuid(f.character_id) && validCharIds.has(f.character_id) ? f.character_id : null;
-    return !exceptionKeys.has(findingKey(evId, chId, f.contradiction_type));
-  });
+  const filteredBedrockFindings = deduplicateFindings(
+    bedrockRes.findings.filter((f) => {
+      const evId =
+        isValidUuid(f.event_id) && validEventIds.has(f.event_id)
+          ? f.event_id
+          : null;
+      const chId =
+        isValidUuid(f.character_id) && validCharIds.has(f.character_id)
+          ? f.character_id
+          : null;
+      return !exceptionKeys.has(findingKey(evId, chId, f.contradiction_type));
+    })
+  );
 
   // 3. Clear previous open findings scoped to this world (+ visitor session) while keeping exceptions/resolved
   let deleteQuery = client

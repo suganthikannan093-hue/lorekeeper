@@ -4,6 +4,7 @@ import {
   BEDROCK_TOOL_CONFIG,
   DEFAULT_BEDROCK_MODEL_ID,
   getBedrockCircuitState,
+  deduplicateFindings,
   getCanonRuleId,
   isBedrockAuthOrPolicyError,
   resetBedrockCircuit,
@@ -84,6 +85,7 @@ describe("Deterministic PostgreSQL 17 rule IDs (CANON-001..005)", () => {
     assert.equal(getCanonRuleId("destroyed_location_conflict", "sql_deterministic"), "CANON-003");
     assert.equal(getCanonRuleId("unbuilt_location_conflict", "sql_deterministic"), "CANON-004");
     assert.equal(getCanonRuleId("sworn_vow_conflict", "sql_deterministic"), "CANON-005");
+    assert.equal(getCanonRuleId("custom_canon_rule", "sql_deterministic"), "CANON-CUSTOM");
     assert.equal(getCanonRuleId("oath_violation", "bedrock_llm"), "NOVA-SEMANTIC");
   });
 });
@@ -114,5 +116,31 @@ describe("Bedrock availability circuit breaker", () => {
     assert.ok(openState.retryAfterSeconds > 0);
     resetBedrockCircuit();
     assert.equal(getBedrockCircuitState().open, false);
+  });
+});
+
+describe("Finding deduplication", () => {
+  it("deduplicates identical (event_id, character_id, contradiction_type, title) findings while keeping distinct ones", () => {
+    const deduped = deduplicateFindings([
+      {
+        event_id: "ev-1",
+        character_id: "ch-1",
+        contradiction_type: "posthumous_participation",
+        title: "Lord Varyn Solis appears after recorded death",
+      },
+      {
+        event_id: "ev-1",
+        character_id: "ch-1",
+        contradiction_type: "posthumous_participation",
+        title: "Lord Varyn Solis appears after recorded death",
+      },
+      {
+        event_id: "ev-1",
+        character_id: "ch-2",
+        contradiction_type: "sworn_vow_conflict",
+        title: "Elder Mira violates sworn vow (artillery)",
+      },
+    ]);
+    assert.equal(deduped.length, 2);
   });
 });

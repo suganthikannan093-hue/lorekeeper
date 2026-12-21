@@ -17,13 +17,18 @@ import {
   runHybridCanonLinter,
   tripBedrockCircuit,
 } from "@/lib/canon-linter";
-import { isBedrockAuthOrPolicyError } from "@/lib/canon-schema";
+import {
+  BEDROCK_SKIPPED_MESSAGE,
+  isBedrockAuthOrPolicyError,
+} from "@/lib/canon-schema";
 import {
   DEMO_OWNER_ID,
   DEMO_SESSION_HEADER,
   DEMO_WORLD_ID,
+  isSeededDemoEventId,
   parseDemoSessionId,
 } from "@/lib/demo-scenarios";
+import { extractSceneFromProse } from "@/lib/prose-extract";
 import { checkRateLimit } from "@/lib/rate-limit";
 import type { WorldBundle } from "@/lib/types";
 import { fetchWorldBundleById } from "@/lib/world-data";
@@ -35,6 +40,7 @@ const ProseLintRequestSchema = z.object({
     .trim()
     .min(15, "Paste at least 15 characters of story prose.")
     .max(3000),
+  replaceEventId: z.string().uuid().nullable().optional(),
 });
 
 const ExtractedSceneSchema = z.object({
@@ -138,147 +144,24 @@ const SCENE_EXTRACTOR_TOOL_CONFIG: ToolConfiguration = {
   },
 };
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function extractTagsFromProse(prose: string): string[] {
-  const tags: string[] = [];
-  if (/\b(artillery|cannon|cannons|bombard|shelling|mortar|howitzer)\b/i.test(prose)) {
-    tags.push("artillery");
-  }
-  if (/\b(siege|besiege|barricade|storm the walls)\b/i.test(prose)) {
-    tags.push("siege");
-  }
-  if (/\b(battle|combat|skirmish|ambush|vanguard|strike|sword|blades)\b/i.test(prose)) {
-    tags.push("combat");
-  }
-  if (/\b(treaty|pact|banquet|accord|truce|diplomatic|envoy|negotiate)\b/i.test(prose)) {
-    tags.push("diplomacy");
-  }
-  if (/\b(spy|espionage|smuggle|secret channel|assassin)\b/i.test(prose)) {
-    tags.push("espionage");
-  }
-  return Array.from(new Set(tags));
-}
-
-function extractSceneDeterministically(
-  prose: string,
-  bundle: WorldBundle
-): ExtractedScene {
-  const latestYear =
-    bundle.events.reduce((max, ev) => Math.max(max, ev.year), 400) || 400;
-
-  // 1. Extract year from patterns like "Year 406", "AS 405", or standalone 3-4 digit year
-  const eraEscaped = escapeRegExp(bundle.world.era_label || "Year");
-  const explicitYearMatch =
-    prose.match(new RegExp(`(?:year|${eraEscaped}|yr)\\s+(\\d{1,4})`, "i")) ??
-    prose.match(/\bin\s+(\d{3,4})\b/i) ??
-    prose.match(/\b(\d{3,4})\b/);
-
-  const year = explicitYearMatch
-    ? Math.max(1, Math.min(9999, Number.parseInt(explicitYearMatch[1], 10)))
-    : latestYear + 1;
-
-  // 2. Match location by #Location tag, full name, or distinctive tokens (>= 5 chars)
-  const lowerProse = prose.toLowerCase();
-  let matchedLocationId: string | null = null;
-  for (const loc of bundle.locations) {
-    const hashSlug = loc.name.toLowerCase().replace(/\s+/g, "");
-    if (
-      lowerProse.includes(`#${hashSlug}`) ||
-      lowerProse.includes(loc.name.toLowerCase())
-    ) {
-      matchedLocationId = loc.id;
-      break;
-    }
-    const tokens = loc.name
-      .split(/\s+/)
-      .filter(
-        (t) =>
-          t.length >= 5 &&
-          !["citadel", "basin", "sanctuary", "foundry"].includes(t.toLowerCase())
-      );
-    if (
-      tokens.some((tok) =>
-        new RegExp(`(?:#|\\b)${escapeRegExp(tok)}\\b`, "i").test(prose)
-      )
-    ) {
-      matchedLocationId = loc.id;
-      break;
-    }
-  }
-
-  // 3. Match characters by @Character tag, full name, or distinctive personal name tokens
-  const titleNoise = new Set([
-    "lord",
-    "lady",
-    "elder",
-    "general",
-    "captain",
-    "archon",
-    "magister",
-    "envoy",
-    "high",
-    "master",
-  ]);
-  const matchedParticipants: Array<{ character_id: string; role: string }> = [];
-  for (const char of bundle.characters) {
-    const atSlug = char.name.toLowerCase().replace(/\s+/g, "");
-    const fullHit =
-      lowerProse.includes(`@${atSlug}`) ||
-      lowerProse.includes(char.name.toLowerCase());
-    const nameParts = char.name
-      .split(/\s+/)
-      .filter((p) => p.length >= 4 && !titleNoise.has(p.toLowerCase()));
-    const partHit = nameParts.some((part) =>
-      new RegExp(`(?:@|\\b)${escapeRegExp(part)}\\b`, "i").test(prose)
-    );
-    if (fullHit || partHit) {
-      let role = "Scene Participant";
-      if (/cannon|artillery|bombard|shell|siege|strike|attack/i.test(prose)) {
-        role = "Combatant / Commander";
-      } else if (/toast|banquet|feast|gala|pact|treaty|accord|signed/i.test(prose)) {
-        role = "Envoy / Attendee";
-      }
-      matchedParticipants.push({ character_id: char.id, role });
-    }
-  }
-
-  // 4. Flashback detection
-  const isFlashback = /\b(flashback|memory of|remembered|recalled|years earlier)\b/i.test(
-    prose
-  );
-
-  // 5. Category & tag inference
-  const eventTags = extractTagsFromProse(prose);
-  let category: ExtractedScene["category"] = "Historical";
-  if (/\b(battle|siege|cannon|artillery|bombard|army|vanguard|ambush|attack)\b/i.test(prose)) {
-    category = "Battle";
-  } else if (/\b(treaty|pact|banquet|toast|accord|truce|diplomatic|gala|envoy)\b/i.test(prose)) {
-    category = "Diplomatic";
-  } else if (/\b(assassinat|coup|council|senate|vote|throne)\b/i.test(prose)) {
-    category = "Political";
-  } else if (/\b(oath|festival|ceremony|temple|sanctuary)\b/i.test(prose)) {
-    category = "Cultural";
-  } else if (/\b(foundry|forge|barge|shipyard|mine)\b/i.test(prose)) {
-    category = "Industrial";
-  }
-
-  // 6. Clean title
-  const locName = bundle.locations.find((l) => l.id === matchedLocationId)?.name;
-  const title = locName
-    ? `Draft: ${category} Scene at ${locName} (${bundle.world.era_label} ${year})`
-    : `Draft: Extracted Scene (${bundle.world.era_label} ${year})`;
-
+function deterministicFallback(prose: string, bundle: WorldBundle): ExtractedScene {
+  const extracted = extractSceneFromProse(prose, {
+    era_label: bundle.world.era_label,
+    locations: bundle.locations,
+    characters: bundle.characters,
+    events: bundle.events,
+  });
   return {
-    title,
-    year,
-    category,
-    location_id: matchedLocationId,
-    event_tags: eventTags,
-    is_flashback: isFlashback,
-    participants: matchedParticipants,
+    title: extracted.title,
+    year: extracted.year,
+    category: extracted.category,
+    location_id: extracted.location_id,
+    event_tags: extracted.event_tags,
+    is_flashback: extracted.is_flashback,
+    participants: extracted.participants.map((p) => ({
+      character_id: p.character_id,
+      role: p.role,
+    })),
   };
 }
 
@@ -291,37 +174,34 @@ async function extractSceneWithBedrock(
 }> {
   const region = process.env.BEDROCK_REGION || process.env.AWS_REGION;
   const modelId =
-    process.env.AI_MODEL_ID ||
     process.env.BEDROCK_MODEL_ID ||
+    process.env.AI_MODEL_ID ||
     DEFAULT_BEDROCK_MODEL_ID;
 
-  // Respect env override and circuit breaker so prose-lint never stalls on doomed Bedrock calls
   if (!region || !isBedrockEnabledByEnv() || getBedrockCircuitState().open) {
     return {
-      scene: extractSceneDeterministically(prose, bundle),
+      scene: deterministicFallback(prose, bundle),
       source: "deterministic_parser",
     };
   }
 
-  const validCharIds = new Set(bundle.characters.map((c) => c.id));
-  const validLocIds = new Set(bundle.locations.map((l) => l.id));
-
   const catalog = {
-    world: bundle.world.name,
-    era_label: bundle.world.era_label,
+    world: { name: bundle.world.name, era_label: bundle.world.era_label },
     locations: bundle.locations.map((l) => ({
       id: l.id,
       name: l.name,
-      region: l.region,
+      status: l.status,
       destroyed_year: l.destroyed_year,
     })),
     characters: bundle.characters.map((c) => ({
       id: c.id,
       name: c.name,
       title: c.title,
+      status: c.status,
       death_year: c.death_year,
       vow_forbids: c.vow_forbids ?? null,
     })),
+    latest_event_year: bundle.events.reduce((m, e) => Math.max(m, e.year), 400),
   };
 
   try {
@@ -330,45 +210,54 @@ async function extractSceneWithBedrock(
       credentials: fromNodeProviderChain(),
     });
 
-    const resp = await client.send(
+    const response = await client.send(
       new ConverseCommand({
         modelId,
-        system: [
-          {
-            text: "You are LoreKeeper's Scene Extractor. Convert an author's raw narrative prose into a structured Lore Event using ONLY exact UUIDs from the provided world catalog. Always call the `extract_story_scene` tool.",
-          },
-        ],
+        inferenceConfig: { maxTokens: 900, temperature: 0 },
+        toolConfig: SCENE_EXTRACTOR_TOOL_CONFIG,
         messages: [
           {
             role: "user",
             content: [
               {
-                text: `WORLD CATALOG (JSON):\n${JSON.stringify(catalog)}\n\nAUTHOR PROSE TO EXTRACT:\n${prose}`,
+                text: [
+                  "Extract a structured Lore Event from the author's prose passage below using ONLY exact UUIDs from the world catalog.",
+                  "Also extract short lowercase event_tags (e.g., artillery, siege, combat, diplomacy, espionage) that match actions in the passage.",
+                  "WORLD CATALOG:",
+                  JSON.stringify(catalog),
+                  "",
+                  "AUTHOR PROSE PASSAGE:",
+                  prose,
+                ].join("\n"),
               },
             ],
           },
         ],
-        toolConfig: SCENE_EXTRACTOR_TOOL_CONFIG,
-        inferenceConfig: { maxTokens: 900, temperature: 0.0 },
       })
     );
 
-    const blocks = resp.output?.message?.content ?? [];
-    const toolBlock = blocks.find((b) => b.toolUse?.name === "extract_story_scene");
-    const parsed = ExtractedSceneSchema.safeParse(toolBlock?.toolUse?.input);
+    const blocks = response.output?.message?.content ?? [];
+    let toolInput: unknown = null;
+    for (const block of blocks) {
+      if (block.toolUse?.name === "extract_story_scene") {
+        toolInput = block.toolUse.input;
+        break;
+      }
+    }
 
+    const parsed = ExtractedSceneSchema.safeParse(toolInput);
     if (parsed.success) {
+      const validLocIds = new Set(bundle.locations.map((l) => l.id));
+      const validCharIds = new Set(bundle.characters.map((c) => c.id));
+      const det = deterministicFallback(prose, bundle);
       const mergedTags = Array.from(
         new Set([
           ...parsed.data.event_tags.map((t) => t.toLowerCase()),
-          ...extractTagsFromProse(prose),
+          ...det.event_tags,
         ])
       );
       const sanitized: ExtractedScene = {
         ...parsed.data,
-        title: parsed.data.title.startsWith("Draft:")
-          ? parsed.data.title
-          : `Draft: ${parsed.data.title}`,
         location_id:
           parsed.data.location_id && validLocIds.has(parsed.data.location_id)
             ? parsed.data.location_id
@@ -383,21 +272,19 @@ async function extractSceneWithBedrock(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (isBedrockAuthOrPolicyError(msg)) {
-      tripBedrockCircuit(
-        "Amazon Nova Converse implemented; model invocation restricted on this AWS deployment (auto-paused for instant SQL checks)."
-      );
+      tripBedrockCircuit(BEDROCK_SKIPPED_MESSAGE);
     }
   }
 
   return {
-    scene: extractSceneDeterministically(prose, bundle),
+    scene: deterministicFallback(prose, bundle),
     source: "deterministic_parser",
   };
 }
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const rl = checkRateLimit(`prose-lint:${ip}`, 15, 60_000);
+  const rl = checkRateLimit(`prose-lint:${ip}`, 20, 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: `Rate limit reached. Try again in ${rl.retryAfterSeconds}s.` },
@@ -412,13 +299,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: "Please paste a story passage (15–3000 characters).",
-          details: parsed.error.flatten(),
         },
         { status: 400 }
       );
     }
 
-    const { worldId, prose } = parsed.data;
+    const { worldId, prose, replaceEventId } = parsed.data;
     const requestedSessionId = parseDemoSessionId(
       req.headers.get(DEMO_SESSION_HEADER)
     );
@@ -427,7 +313,7 @@ export async function POST(req: NextRequest) {
       demoSessionId: worldId === DEMO_WORLD_ID ? requestedSessionId : null,
     });
     if (!bundle) {
-      return NextResponse.json({ error: "World not found" }, { status: 404 });
+      return NextResponse.json({ error: "World not found." }, { status: 404 });
     }
 
     const demoSessionId = bundle.world.is_demo ? requestedSessionId : null;
@@ -437,7 +323,7 @@ export async function POST(req: NextRequest) {
       const { user } = await getServerSessionUser();
       if (!user || user.id !== bundle.world.owner_id) {
         return NextResponse.json(
-          { error: "Sign in as the owner of this world to extract & lint scenes." },
+          { error: "Sign in as the owner of this world to compile draft prose." },
           { status: 403 }
         );
       }
@@ -449,75 +335,102 @@ export async function POST(req: NextRequest) {
       bundle
     );
 
-    const basePayload: Record<string, unknown> = {
-      world_id: worldId,
-      owner_id: ownerId,
-      location_id: scene.location_id ?? null,
-      title: scene.title,
-      year: scene.year,
-      category: scene.category,
-      summary: prose,
-      event_tags: scene.event_tags,
-      is_flashback: scene.is_flashback,
-      is_published: false,
-      ...(demoSessionId ? { demo_session_id: demoSessionId } : {}),
-    };
+    let savedEventId: string | null = null;
 
-    let insertRes = await admin
-      .from("events")
-      .insert(basePayload)
-      .select()
-      .single();
-
-    if (insertRes.error) {
-      const errMsg = String(insertRes.error.message ?? "").toLowerCase();
-      if (errMsg.includes("demo_session_id") || errMsg.includes("event_tags")) {
-        const retryPayload = { ...basePayload };
-        if (errMsg.includes("demo_session_id")) delete retryPayload.demo_session_id;
-        if (errMsg.includes("event_tags")) delete retryPayload.event_tags;
-        insertRes = await admin
+    // If editing an existing session draft, update it in place so repeated prose compiles don't pile up duplicates
+    if (replaceEventId && !isSeededDemoEventId(replaceEventId)) {
+      const existing = bundle.events.find(
+        (e) =>
+          e.id === replaceEventId &&
+          !e.is_published &&
+          (!demoSessionId || e.demo_session_id === demoSessionId)
+      );
+      if (existing) {
+        const updatePayload: Record<string, unknown> = {
+          location_id: scene.location_id ?? null,
+          title: scene.title,
+          year: scene.year,
+          category: scene.category,
+          summary: prose,
+          event_tags: scene.event_tags,
+          is_flashback: scene.is_flashback,
+        };
+        const updRes = await admin
           .from("events")
-          .insert(retryPayload)
-          .select()
-          .single();
-
-        if (insertRes.error) {
-          const secondErr = String(insertRes.error.message ?? "").toLowerCase();
-          if (secondErr.includes("demo_session_id") || secondErr.includes("event_tags")) {
-            delete retryPayload.demo_session_id;
-            delete retryPayload.event_tags;
-            insertRes = await admin
-              .from("events")
-              .insert(retryPayload)
-              .select()
-              .single();
-          }
+          .update(updatePayload)
+          .eq("id", existing.id)
+          .eq("world_id", worldId);
+        if (!updRes.error) {
+          savedEventId = existing.id;
+          await admin
+            .from("event_participants")
+            .delete()
+            .eq("event_id", existing.id);
         }
       }
     }
 
-    const createdEvent = insertRes.data;
-    if (insertRes.error || !createdEvent) {
-      throw new Error(
-        insertRes.error?.message ?? "Failed to save extracted draft event"
-      );
+    if (!savedEventId) {
+      const basePayload: Record<string, unknown> = {
+        world_id: worldId,
+        owner_id: ownerId,
+        location_id: scene.location_id ?? null,
+        title: scene.title,
+        year: scene.year,
+        category: scene.category,
+        summary: prose,
+        event_tags: scene.event_tags,
+        is_flashback: scene.is_flashback,
+        is_published: false,
+        ...(demoSessionId ? { demo_session_id: demoSessionId } : {}),
+      };
+
+      let insertRes = await admin
+        .from("events")
+        .insert(basePayload)
+        .select()
+        .single();
+
+      if (insertRes.error) {
+        const errMsg = String(insertRes.error.message ?? "").toLowerCase();
+        if (errMsg.includes("demo_session_id") || errMsg.includes("event_tags")) {
+          const retryPayload = { ...basePayload };
+          if (errMsg.includes("demo_session_id")) delete retryPayload.demo_session_id;
+          if (errMsg.includes("event_tags")) delete retryPayload.event_tags;
+          insertRes = await admin
+            .from("events")
+            .insert(retryPayload)
+            .select()
+            .single();
+        }
+      }
+
+      if (insertRes.error || !insertRes.data) {
+        console.error("[api/prose-lint] insert error:", insertRes.error);
+        return NextResponse.json(
+          { error: "Could not save your draft scene right now. Please try again." },
+          { status: 500 }
+        );
+      }
+      savedEventId = insertRes.data.id;
     }
 
-    if (scene.participants.length > 0) {
+    if (scene.participants.length > 0 && savedEventId) {
       const seen = new Set<string>();
       const uniqueParts = scene.participants.filter((p) => {
         if (seen.has(p.character_id)) return false;
         seen.add(p.character_id);
         return true;
       });
-      await admin.from("event_participants").insert(
+      await admin.from("event_participants").upsert(
         uniqueParts.map((p) => ({
           world_id: worldId,
           owner_id: ownerId,
-          event_id: createdEvent.id,
+          event_id: savedEventId,
           character_id: p.character_id,
           role: p.role,
-        }))
+        })),
+        { onConflict: "event_id,character_id" }
       );
     }
 
@@ -525,7 +438,10 @@ export async function POST(req: NextRequest) {
       demoSessionId,
     });
     if (!bundleWithDraft) {
-      throw new Error("Failed reloading world after prose extraction");
+      return NextResponse.json(
+        { error: "Could not reload world after compiling prose." },
+        { status: 500 }
+      );
     }
 
     const result = await runHybridCanonLinter({
@@ -546,7 +462,7 @@ export async function POST(req: NextRequest) {
       {
         extractionSource,
         extracted: {
-          eventId: createdEvent.id,
+          eventId: savedEventId,
           title: scene.title,
           year: scene.year,
           category: scene.category,
@@ -563,8 +479,9 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    console.error("[api/prose-lint] unexpected error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: "Prose compilation could not complete right now. Please try again." },
       { status: 500 }
     );
   }

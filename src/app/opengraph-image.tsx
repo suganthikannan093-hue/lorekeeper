@@ -76,7 +76,7 @@ export default function OpenGraphImage() {
               lineHeight: 1.2,
             }}
           >
-            Continuity Compiler &amp; Spoiler-Proof Wiki for Worldbuilders
+            Continuity Compiler &amp; Spoiler-Safe Wiki for Serialized Fiction
           </div>
           <div
             style={{
@@ -86,7 +86,7 @@ export default function OpenGraphImage() {
               lineHeight: 1.45,
             }}
           >
-            Catch dead commanders in later battles, razed citadels, and broken oaths before you publish—not another AI chatbot.
+            Other tools remember your world; LoreKeeper checks whether it still makes sense.
           </div>
         </div>
 
@@ -97,8 +97,8 @@ export default function OpenGraphImage() {
           }}
         >
           {[
-            "Layer 1: $0 PostgreSQL 17 SQL RPC",
-            "Layer 2: Amazon Nova Tool Calling",
+            "5 Built-In SQL Rules + Custom Rules ($0)",
+            "Paste-a-Chapter Prose Linter",
             "PostgreSQL RLS Spoiler Shield",
           ].map((pill) => (
             <div

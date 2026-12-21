@@ -36,20 +36,22 @@ export async function POST(req: NextRequest) {
 
     const admin = createServiceServerClient();
 
-    // Prevent duplicating the same scenario inside this visitor's session
+    // Strictly idempotent per (scenario, demo_session_id)
     let existingQuery = admin
       .from("events")
       .select("id")
       .eq("world_id", DEMO_WORLD_ID)
-      .eq("title", scenario.event.title);
+      .eq("title", scenario.event.title)
+      .limit(1);
     if (demoSessionId) {
       existingQuery = existingQuery.eq("demo_session_id", demoSessionId);
+    } else {
+      existingQuery = existingQuery.is("demo_session_id", null);
     }
 
-    let existingRes = await existingQuery.maybeSingle();
+    let existingRes = await existingQuery;
     if (
       existingRes.error &&
-      demoSessionId &&
       String(existingRes.error.message ?? "").toLowerCase().includes("demo_session_id")
     ) {
       existingRes = await admin
@@ -57,17 +59,18 @@ export async function POST(req: NextRequest) {
         .select("id")
         .eq("world_id", DEMO_WORLD_ID)
         .eq("title", scenario.event.title)
-        .maybeSingle();
+        .limit(1);
     }
 
-    if (existingRes.data) {
+    const existingRow = existingRes.data?.[0];
+    if (existingRow) {
       const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID, {
         demoSessionId,
       });
       return NextResponse.json({
         alreadyInjected: true,
         scenario: scenarioKey,
-        eventId: existingRes.data.id,
+        eventId: existingRow.id,
         bundle,
       });
     }
@@ -114,21 +117,32 @@ export async function POST(req: NextRequest) {
 
     const newEvent = insertRes.data;
     if (insertRes.error || !newEvent) {
-      throw new Error(insertRes.error?.message ?? "Failed to inject scenario event");
+      console.error("[demo/inject] Failed inserting scenario event:", insertRes.error);
+      return NextResponse.json(
+        { error: "Could not load that sample scenario right now. Please try again." },
+        { status: 500 }
+      );
     }
 
-    const { error: partErr } = await admin.from("event_participants").insert(
-      scenario.participants.map((p) => ({
-        world_id: DEMO_WORLD_ID,
-        owner_id: DEMO_OWNER_ID,
-        event_id: newEvent.id,
-        character_id: p.character_id,
-        role: p.role,
-      }))
-    );
+    const { error: partErr } = await admin
+      .from("event_participants")
+      .upsert(
+        scenario.participants.map((p) => ({
+          world_id: DEMO_WORLD_ID,
+          owner_id: DEMO_OWNER_ID,
+          event_id: newEvent.id,
+          character_id: p.character_id,
+          role: p.role,
+        })),
+        { onConflict: "event_id,character_id" }
+      );
 
     if (partErr) {
-      throw new Error(`Failed to insert participants: ${partErr.message}`);
+      console.error("[demo/inject] Failed inserting scenario participants:", partErr);
+      return NextResponse.json(
+        { error: "Could not attach characters to the sample draft. Please try again." },
+        { status: 500 }
+      );
     }
 
     const bundle = await fetchWorldBundleById(admin, DEMO_WORLD_ID, {
@@ -144,8 +158,9 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    console.error("[demo/inject] Unexpected error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: "Sample draft injection failed unexpectedly. Please retry." },
       { status: 500 }
     );
   }

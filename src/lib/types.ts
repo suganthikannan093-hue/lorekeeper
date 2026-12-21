@@ -143,6 +143,25 @@ export interface CanonCheck {
   resolved_at: string | null;
 }
 
+export type CanonRuleType =
+  | "character_forbids_location"
+  | "character_forbids_tag"
+  | "location_forbids_tag";
+
+export interface CanonRule {
+  id: string;
+  world_id: string;
+  owner_id: string;
+  demo_session_id?: string | null;
+  name: string;
+  rule_type: CanonRuleType;
+  subject_character_id: string | null;
+  target_location_id: string | null;
+  forbidden_tag: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
 export interface WorldBundle {
   world: World;
   factions: Faction[];
@@ -152,6 +171,7 @@ export interface WorldBundle {
   participants: EventParticipant[];
   relationships: CharacterRelationship[];
   canonChecks: CanonCheck[];
+  canonRules: CanonRule[];
 }
 
 export interface BedrockToolContract {
