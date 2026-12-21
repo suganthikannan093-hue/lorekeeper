@@ -24,24 +24,24 @@ const SITE_URL = "https://lorekeeper-un9njv.amplify.app";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders",
+    default: "LoreKeeper — Continuity Compiler & Spoiler-Safe Wiki for Serialized Fiction",
     template: "%s · LoreKeeper",
   },
   description:
-    "Catch timeline paradoxes and character hypocrisy before you publish. Built on AWS Amplify Gen 3 with $0 PostgreSQL 17 SQL RPCs, Row-Level Security spoiler protection, and Amazon Nova tool calling.",
+    "Other tools remember your world; LoreKeeper checks whether it still makes sense. PostgreSQL 17 catches dead characters, destroyed locations, broken vows, and custom rules before publication, while Row-Level Security keeps private drafts out of the reader wiki.",
   openGraph: {
     type: "website",
     url: SITE_URL,
     siteName: "LoreKeeper",
-    title: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki for Worldbuilders",
+    title: "LoreKeeper — Continuity Compiler & Spoiler-Safe Wiki for Serialized Fiction",
     description:
-      "A continuity compiler and spoiler-proof wiki for novelists, tabletop GMs, and indie game writers. Powered by AWS Amplify Gen 3 (PostgreSQL 17 RLS + Amazon Nova).",
+      "Continuity compiler and spoiler-safe wiki for serialized-fiction authors and campaign GMs on AWS Amplify Gen 3 (PostgreSQL 17 + Row-Level Security).",
   },
   twitter: {
     card: "summary_large_image",
-    title: "LoreKeeper — Continuity Compiler & Spoiler-Proof Wiki",
+    title: "LoreKeeper — Continuity Compiler & Spoiler-Safe Wiki",
     description:
-      "$0 PostgreSQL 17 SQL RPCs for timeline math, Amazon Nova tool calling for narrative oaths, and PostgreSQL RLS so private drafts never leak to readers.",
+      "PostgreSQL 17 catches dead characters, razed locations, broken vows, and custom canon rules at $0 LLM tokens, while Row-Level Security keeps unpublished plot twists out of your reader wiki.",
   },
 };
 
@@ -62,10 +62,10 @@ export default function RootLayout({
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
             <p>
               <span className="font-serif text-sm text-zinc-300">LoreKeeper</span> ·
-              Continuity Compiler &amp; Spoiler-Proof Wiki for Worldbuilders
+              Continuity Compiler &amp; Spoiler-Safe Wiki for Serialized Fiction
             </p>
             <p className="font-mono text-[11px] text-zinc-500">
-              AWS Amplify Gen 3 · PostgreSQL 17 + RLS · Amazon Nova Tool Calling
+              AWS Amplify Gen 3 · PostgreSQL 17 SQL Compiler + Row-Level Security
             </p>
           </div>
         </footer>

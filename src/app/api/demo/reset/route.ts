@@ -27,7 +27,6 @@ export async function POST(req: NextRequest) {
     const seededSet = new Set<string>(SEEDED_DEMO_EVENT_IDS);
 
     // 1. Delete non-seeded draft events scoped to this visitor's session
-    // (if no session header is present, only clean legacy unscoped non-seeded rows).
     let eventsQuery = admin
       .from("events")
       .select("id")
@@ -35,12 +34,13 @@ export async function POST(req: NextRequest) {
 
     if (demoSessionId) {
       eventsQuery = eventsQuery.eq("demo_session_id", demoSessionId);
+    } else {
+      eventsQuery = eventsQuery.is("demo_session_id", null);
     }
 
     let eventsRes = await eventsQuery;
     if (
       eventsRes.error &&
-      demoSessionId &&
       String(eventsRes.error.message ?? "").toLowerCase().includes("demo_session_id")
     ) {
       eventsRes = await admin
@@ -50,7 +50,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (eventsRes.error) {
-      throw new Error(eventsRes.error.message);
+      console.error("[demo/reset] Failed querying draft events:", eventsRes.error);
+      return NextResponse.json(
+        { error: "Could not reset the sandbox right now. Please try again." },
+        { status: 500 }
+      );
     }
 
     const extraIds = (eventsRes.data ?? [])
@@ -63,7 +67,11 @@ export async function POST(req: NextRequest) {
         .delete()
         .in("id", extraIds);
       if (delErr) {
-        throw new Error(`Failed deleting draft events: ${delErr.message}`);
+        console.error("[demo/reset] Failed deleting draft events:", delErr);
+        return NextResponse.json(
+          { error: "Could not clear draft events during reset. Please retry." },
+          { status: 500 }
+        );
       }
     }
 
@@ -74,11 +82,12 @@ export async function POST(req: NextRequest) {
       .eq("world_id", DEMO_WORLD_ID);
     if (demoSessionId) {
       checksDelete = checksDelete.eq("demo_session_id", demoSessionId);
+    } else {
+      checksDelete = checksDelete.is("demo_session_id", null);
     }
     let checksRes = await checksDelete;
     if (
       checksRes.error &&
-      demoSessionId &&
       String(checksRes.error.message ?? "").toLowerCase().includes("demo_session_id")
     ) {
       checksRes = await admin
@@ -87,24 +96,61 @@ export async function POST(req: NextRequest) {
         .eq("world_id", DEMO_WORLD_ID);
     }
     if (checksRes.error) {
-      throw new Error(`Failed clearing canon checks: ${checksRes.error.message}`);
+      console.error("[demo/reset] Failed clearing canon checks:", checksRes.error);
+      return NextResponse.json(
+        { error: "Could not clear previous diagnostics during reset. Please retry." },
+        { status: 500 }
+      );
     }
 
-    // 3. Idempotently restore all 6 seeded canon events & their 11 participants
-    // so seeded canon can never remain missing or mutated.
+    // 3. Clear session-scoped custom canon_rules (safe no-op if migration not yet applied)
+    let rulesDelete = admin
+      .from("canon_rules")
+      .delete()
+      .eq("world_id", DEMO_WORLD_ID);
+    if (demoSessionId) {
+      rulesDelete = rulesDelete.eq("demo_session_id", demoSessionId);
+    } else {
+      rulesDelete = rulesDelete.is("demo_session_id", null);
+    }
+    const rulesRes = await rulesDelete;
+    if (rulesRes.error) {
+      const msg = String(rulesRes.error.message ?? "").toLowerCase();
+      if (!msg.includes("canon_rules") && !msg.includes("does not exist") && !msg.includes("schema cache")) {
+        console.error("[demo/reset] Failed clearing custom rules:", rulesRes.error);
+      }
+    }
+
+    // 4. Idempotently restore all 6 seeded canon events & their 11 participants.
+    //    Use onConflict: "event_id,character_id" (without forcing hardcoded participant IDs)
+    //    so seeded rows inserted with generated UUIDs never trigger a duplicate-key 500.
     const { error: upsertEventsErr } = await admin
       .from("events")
       .upsert(SEEDED_DEMO_EVENTS, { onConflict: "id" });
     if (upsertEventsErr) {
-      throw new Error(`Failed restoring seeded events: ${upsertEventsErr.message}`);
+      console.error("[demo/reset] Failed restoring seeded events:", upsertEventsErr);
+      return NextResponse.json(
+        { error: "Could not restore baseline canon events. Please retry." },
+        { status: 500 }
+      );
     }
+
+    const participantsWithoutId = SEEDED_DEMO_PARTICIPANTS.map((p) => ({
+      world_id: p.world_id,
+      owner_id: p.owner_id,
+      event_id: p.event_id,
+      character_id: p.character_id,
+      role: p.role,
+    }));
 
     const { error: upsertPartsErr } = await admin
       .from("event_participants")
-      .upsert(SEEDED_DEMO_PARTICIPANTS, { onConflict: "id" });
+      .upsert(participantsWithoutId, { onConflict: "event_id,character_id" });
     if (upsertPartsErr) {
-      throw new Error(
-        `Failed restoring seeded participants: ${upsertPartsErr.message}`
+      console.error("[demo/reset] Failed restoring seeded participants:", upsertPartsErr);
+      return NextResponse.json(
+        { error: "Could not restore baseline participants. Please retry." },
+        { status: 500 }
       );
     }
 
@@ -118,8 +164,9 @@ export async function POST(req: NextRequest) {
       bundle,
     });
   } catch (err) {
+    console.error("[demo/reset] Unexpected error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: "Sandbox reset encountered an unexpected issue. Please try again." },
       { status: 500 }
     );
   }

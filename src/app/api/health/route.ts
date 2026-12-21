@@ -31,7 +31,7 @@ export async function GET() {
       service: "lorekeeper",
       database: "postgresql-17",
       demoSeeded: Array.isArray(data) && data.length > 0,
-      bedrockRegion: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? "us-east-1",
+      bedrockRegion: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? "ap-southeast-2",
       bedrockModel:
         process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? DEFAULT_BEDROCK_MODEL_ID,
       latencyMs: Date.now() - startedAt,

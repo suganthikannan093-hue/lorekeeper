@@ -82,8 +82,9 @@ export async function POST(req: NextRequest) {
       bundle: updatedBundle,
     });
   } catch (err) {
+    console.error("[api/canon-check] error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: "Canon Check could not complete right now. Please try again." },
       { status: 500 }
     );
   }

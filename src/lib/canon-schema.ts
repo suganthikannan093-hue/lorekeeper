@@ -9,6 +9,7 @@ export const CANON_RULE_IDS: Record<string, string> = {
   destroyed_location_conflict: "CANON-003",
   unbuilt_location_conflict: "CANON-004",
   sworn_vow_conflict: "CANON-005",
+  custom_canon_rule: "CANON-CUSTOM",
 };
 
 export function getCanonRuleId(
@@ -222,4 +223,33 @@ export function tripBedrockCircuit(reason: string, now = Date.now()): void {
 export function resetBedrockCircuit(): void {
   circuitOpenUntil = 0;
   circuitReason = null;
+}
+
+export const BEDROCK_SKIPPED_MESSAGE =
+  "Deep prose review skipped: Amazon Nova invocation is restricted on this AWS account. Deterministic PostgreSQL checks completed; no AI output was simulated.";
+
+export interface DeduplicatableFinding {
+  event_id?: string | null;
+  character_id?: string | null;
+  contradiction_type: string;
+  title: string;
+}
+
+export function deduplicateFindings<T extends DeduplicatableFinding>(
+  items: T[]
+): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const key = [
+      item.event_id ?? "none",
+      item.character_id ?? "none",
+      item.contradiction_type,
+      item.title.trim().toLowerCase(),
+    ].join("::");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
 }

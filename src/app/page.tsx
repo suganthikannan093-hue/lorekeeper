@@ -23,24 +23,23 @@ export default function HomePage() {
         <div className="mx-auto max-w-3xl text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-mono text-amber-300">
             <Terminal className="h-3.5 w-3.5" />
-            AWS Amplify Gen 3 · PostgreSQL 17 + RLS · Amazon Nova Tool Calling
+            AWS Amplify Gen 3 · PostgreSQL 17 Continuity Compiler + Row-Level Security
           </div>
 
           <h1 className="mt-6 font-serif text-5xl sm:text-6xl font-bold tracking-tight text-zinc-100 leading-[1.05]">
             A Continuity Compiler for{" "}
-            <span className="text-amber-400">Sprawling Fictional Worlds</span>
+            <span className="text-amber-400">Serialized Fiction &amp; Campaigns</span>
           </h1>
 
           <p className="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed">
-            LoreKeeper is a{" "}
             <span className="text-zinc-200 font-medium">
-              continuity compiler and spoiler-proof wiki
+              Other tools remember your world; LoreKeeper checks whether it still makes
+              sense.
             </span>{" "}
-            for novelists, tabletop RPG GMs, and indie game writers—not another AI
-            chatbot. Catch dead commanders in later battles, scenes in razed or
-            unbuilt cities, and broken character oaths before you publish, while
-            PostgreSQL Row-Level Security keeps unpublished plot twists hidden from
-            readers.
+            Built for serialized-fiction authors and campaign GMs publishing recurring
+            chapters, PostgreSQL 17 catches dead commanders, destroyed cities, broken
+            character vows, and your own custom rules before readers do—while Row-Level
+            Security keeps unpublished drafts out of your reader wiki.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -70,7 +69,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Hybrid Compiler Architecture Preview */}
+        {/* SQL-First Compiler Architecture Preview */}
         <div className="mx-auto mt-14 max-w-4xl rounded-2xl border border-zinc-800 bg-[#0d1017] p-6 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-4">
             <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
@@ -78,11 +77,11 @@ export default function HomePage() {
               <span className="h-2.5 w-2.5 rounded-full bg-amber-500/80" />
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
               <span className="ml-2">
-                Hybrid Compiler Architecture · POST /api/canon-check
+                SQL-First Compiler Architecture · POST /api/canon-check
               </span>
             </div>
             <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 font-mono text-[11px] text-amber-300">
-              SQL-First Pipeline · Zero Chatbot Slop
+              5 Built-In SQL Rules + Custom Rules · $0 LLM Tokens
             </span>
           </div>
 
@@ -91,22 +90,23 @@ export default function HomePage() {
               <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-sky-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Database className="h-3.5 w-3.5" />
-                  Layer 1 · PostgreSQL 17 SQL RPC ($0)
+                  Core Engine · PostgreSQL 17 SQL RPC ($0)
                 </span>
                 <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
                   LIVE
                 </span>
               </div>
               <h3 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
-                Lord Varyn Solis appears after recorded death
+                CANON-001..005 &amp; Author-Defined Rules
               </h3>
               <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                4 deterministic checks inside Postgres catch posthumous, pre-birth,
-                destroyed-location, and unbuilt-location math before spending a
-                single AI token.
+                5 built-in SQL checks catch posthumous characters (CANON-001), pre-birth
+                appearances (CANON-002), razed or unbuilt locations (CANON-003/004), and
+                broken sworn vows like Elder Mira&apos;s Bloodless Oath (CANON-005)—plus
+                custom rules you define in <code className="text-sky-200">canon_rules</code>.
               </p>
               <div className="mt-3 font-mono text-[11px] text-emerald-300">
-                → 1-Click Fix: Move Event to Year 401 or Mark as Flashback
+                → 1-Click Fix or Intentional Exception (Ghost / Flashback / Oath Break)
               </div>
             </div>
 
@@ -114,23 +114,23 @@ export default function HomePage() {
               <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-purple-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Cpu className="h-3.5 w-3.5" />
-                  Layer 2 · Amazon Nova Tool Calling
+                  Optional Pass · Amazon Nova Converse
                 </span>
                 <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200">
-                  SCHEMA + ZOD
+                  OPTIONAL · ZOD
                 </span>
               </div>
               <h3 className="mt-2 font-serif text-lg font-semibold text-zinc-100">
-                Elder Mira violates the Bloodless Oath
+                Subtle Prose &amp; Voice Review (When Enabled)
               </h3>
               <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
-                Converse API <code className="text-purple-200">toolConfig</code>{" "}
-                forces strict <code className="text-purple-200">report_canon_contradictions</code>{" "}
-                JSON output to catch narrative hypocrisy—degrading cleanly to Layer 1
-                SQL with full payload inspection if Bedrock authorization is pending.
+                An optional Converse API <code className="text-purple-200">toolConfig</code>{" "}
+                pass with Zod validation checks subtler narrative tone when Bedrock is
+                authorized—protected by a circuit breaker so the live app stays fast and
+                honest on deterministic SQL when restricted.
               </p>
               <div className="mt-3 font-mono text-[11px] text-purple-300">
-                → Model: global.amazon.nova-2-lite-v1:0 · Zod-validated
+                → Inspectable schema &amp; unit tests in /demo drawer
               </div>
             </div>
           </div>
@@ -147,9 +147,9 @@ export default function HomePage() {
             </h2>
             <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
               Built on Amplify Gen 3&apos;s serverless PostgreSQL 17 with normalized foreign
-              keys across Worlds, Factions, Locations, Characters, Events, Participants, and
-              Relationships—plus a 5-check <code className="text-zinc-300">SECURITY INVOKER</code>{" "}
-              SQL Canon RPC.
+              keys across Worlds, Factions, Locations, Characters, Events, Participants,
+              Relationships, and Author-Defined Rules—compiled inside a{" "}
+              <code className="text-zinc-300">SECURITY INVOKER</code> SQL RPC.
             </p>
           </div>
 
@@ -158,13 +158,13 @@ export default function HomePage() {
               <ShieldCheck className="h-5 w-5" />
             </div>
             <h2 className="mt-4 font-serif text-2xl font-semibold text-zinc-100">
-              SQL-First Continuity Compiler
+              Paste Prose, Compile Canon
             </h2>
             <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              Lifespans, location founding/destruction dates, and character sworn vows
-              (CANON-001 through CANON-005) compile deterministically in PostgreSQL 17 at $0
-              token cost with 1-click fixes or Intentional Exceptions—plus an optional Amazon
-              Nova Converse deep prose pass.
+              Paste a chapter draft directly in <code className="text-zinc-300">/demo</code>{" "}
+              to highlight entities live, catch contradictions across 5 built-in rules plus
+              custom rules at $0 token cost, apply 1-click fixes, or record deliberate
+              Intentional Exceptions like ghosts and flashbacks.
             </p>
           </div>
 
@@ -173,13 +173,13 @@ export default function HomePage() {
               <Lock className="h-5 w-5" />
             </div>
             <h2 className="mt-4 font-serif text-2xl font-semibold text-zinc-100">
-              Spoiler-Proof RLS Public Wikis
+              Spoiler-Safe RLS Public Wikis
             </h2>
             <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
               PostgreSQL Row-Level Security keeps unpublished plot twists and continuity
               warnings strictly private to the creator while serving published canon as a
-              clean, shareable SSR wiki—verifiable live inside the <code className="text-zinc-300">/demo</code>{" "}
-              split preview.
+              clean, shareable SSR wiki—verifiable live inside the{" "}
+              <code className="text-zinc-300">/demo</code> split preview.
             </p>
           </div>
         </div>

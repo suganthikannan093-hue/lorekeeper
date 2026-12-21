@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Flame,
   GitBranch,
   History,
@@ -35,11 +36,13 @@ import {
 import type {
   CanonCheck,
   CanonLinterRunResult,
+  CanonRuleType,
   ExceptionReason,
   LoreEvent,
   WorldBundle,
 } from "@/lib/types";
 import {
+  BEDROCK_SKIPPED_MESSAGE,
   EXCEPTION_REASON_LABELS,
   getCanonRuleId,
 } from "@/lib/canon-schema";
@@ -50,6 +53,9 @@ import {
   isSeededDemoEventId,
 } from "@/lib/demo-scenarios";
 import { WorldGraph } from "./WorldGraph";
+import { ProseFrontDoor } from "./ProseFrontDoor";
+import { CustomRulesPanel } from "./CustomRulesPanel";
+import { WorldImportModal } from "./WorldImportModal";
 
 type TabId = "linter" | "timeline" | "graph" | "codex" | "draft";
 
@@ -155,6 +161,8 @@ export function WorldWorkspace({
   const [draftPublished, setDraftPublished] = useState(false);
   const [draftParticipants, setDraftParticipants] = useState<string[]>([]);
   const [proseText, setProseText] = useState("");
+  const [lastProseEventId, setLastProseEventId] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const SAMPLE_PROSE =
     "In Year 406, Lord Varyn Solis raised a silver chalice inside the intact marble halls of the Citadel of Khazara, warmly toasting General Kaelen Thorne's victory while Elder Mira Oakhaven directed Verdant Veil siege cannons to shell the ridge.";
@@ -393,12 +401,17 @@ export function WorldWorkspace({
       } else if (total === 0) {
         showToast(
           "info",
-          `Timeline, Location & Sworn-Vow Checks Passed in ${run?.sqlLatencyMs ?? 0}ms ($0 LLM tokens). Deep prose review unavailable on this AWS deployment.`
+          `Deterministic PostgreSQL 17 checks passed in ${run?.sqlLatencyMs ?? 0}ms ($0 LLM tokens). ${BEDROCK_SKIPPED_MESSAGE}`
+        );
+      } else if (run?.bedrockStatus === "ok") {
+        showToast(
+          "info",
+          `Detected ${total} contradiction${total === 1 ? "" : "s"} (PostgreSQL 17 SQL: ${run.sqlCount} in ${run.sqlLatencyMs}ms · Nova: ${run.bedrockCount} in ${run.bedrockLatencyMs}ms).`
         );
       } else {
         showToast(
           "info",
-          `Detected ${total} contradiction${total === 1 ? "" : "s"} (PostgreSQL 17 SQL: ${run?.sqlCount ?? 0} in ${run?.sqlLatencyMs ?? 0}ms · Nova: ${run?.bedrockCount ?? 0} in ${run?.bedrockLatencyMs ?? 0}ms).`
+          `Detected ${total} contradiction${total === 1 ? "" : "s"} in PostgreSQL 17 SQL (${run?.sqlLatencyMs ?? 0}ms, $0 LLM tokens). Deep prose review skipped.`
         );
       }
     } catch (err) {
@@ -428,12 +441,27 @@ export function WorldWorkspace({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to apply fix");
       if (data.bundle) setBundle(data.bundle);
-      setHasUncheckedChanges(true);
       await refreshPublicRlsPreview();
-      showToast(
-        "success",
-        `${data.appliedSummary}. Click Check Canon to verify updated diagnostics.`
-      );
+      // Automatically recompile canon so counts and diagnostics refresh immediately
+      const recheckRes = await fetch("/api/canon-check", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({ worldId: bundle.world.id }),
+      });
+      const recheckData = await recheckRes.json().catch(() => null);
+      if (recheckRes.ok && recheckData) {
+        if (recheckData.bundle) setBundle(recheckData.bundle);
+        if (recheckData.result) setLastRun(recheckData.result);
+        setHasUncheckedChanges(false);
+        const remaining = recheckData.result?.findings?.length ?? 0;
+        showToast(
+          "success",
+          `${data.appliedSummary} — Canon recompiled automatically (${remaining} open error${remaining === 1 ? "" : "s"} remaining).`
+        );
+      } else {
+        setHasUncheckedChanges(true);
+        showToast("success", `${data.appliedSummary}.`);
+      }
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -459,10 +487,27 @@ export function WorldWorkspace({
       if (data.bundle) setBundle(data.bundle);
       setExceptionTargetId(null);
       setExceptionNote("");
-      showToast(
-        "success",
-        `${data.appliedSummary}. LoreKeeper will honor this creative choice on future Canon Checks.`
-      );
+      const recheckRes = await fetch("/api/canon-check", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({ worldId: bundle.world.id }),
+      });
+      const recheckData = await recheckRes.json().catch(() => null);
+      if (recheckRes.ok && recheckData) {
+        if (recheckData.bundle) setBundle(recheckData.bundle);
+        if (recheckData.result) setLastRun(recheckData.result);
+        setHasUncheckedChanges(false);
+        const remaining = recheckData.result?.findings?.length ?? 0;
+        showToast(
+          "success",
+          `${data.appliedSummary} — Canon recompiled (${remaining} open error${remaining === 1 ? "" : "s"} remaining).`
+        );
+      } else {
+        showToast(
+          "success",
+          `${data.appliedSummary}. LoreKeeper will honor this creative choice on future Canon Checks.`
+        );
+      }
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
     } finally {
@@ -545,6 +590,7 @@ export function WorldWorkspace({
       if (!res.ok) throw new Error(data.error || "Reset failed");
       if (data.bundle) setBundle(data.bundle);
       setLastRun(null);
+      setLastProseEventId(null);
       setHasUncheckedChanges(false);
       await refreshPublicRlsPreview();
       showToast(
@@ -622,6 +668,128 @@ export function WorldWorkspace({
     }
   }
 
+  async function handleFrontDoorCompileProse(rawProse: string) {
+    setBusyAction("prose-lint");
+    setToast(null);
+    try {
+      const res = await fetch("/api/prose-lint", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          worldId: bundle.world.id,
+          prose: rawProse,
+          replaceEventId: lastProseEventId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to compile prose");
+      if (data.bundle) setBundle(data.bundle);
+      if (data.result) setLastRun(data.result);
+      if (data.extracted?.eventId) setLastProseEventId(data.extracted.eventId);
+      setHasUncheckedChanges(false);
+      setActiveTab("linter");
+      await refreshPublicRlsPreview();
+
+      const total = data.result?.findings?.length ?? 0;
+      const ext = data.extracted;
+      const locBit = ext?.locationName ? ` at ${ext.locationName}` : "";
+      const charBit =
+        ext?.participantNames?.length > 0
+          ? ` with ${ext.participantNames.join(", ")}`
+          : "";
+      showToast(
+        total === 0 ? "success" : "info",
+        `Compiled ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL 17 → ${total} contradiction${total === 1 ? "" : "s"} in ${data.result?.sqlLatencyMs ?? 0}ms ($0 tokens).`
+      );
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCreateCustomRule(input: {
+    name: string;
+    rule_type: CanonRuleType;
+    subject_character_id?: string | null;
+    target_location_id?: string | null;
+    forbidden_tag?: string | null;
+  }) {
+    setBusyAction("create-rule");
+    setToast(null);
+    try {
+      const res = await fetch("/api/demo/rules", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({
+          worldId: bundle.world.id,
+          ...input,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not create custom rule");
+      if (data.bundle) setBundle(data.bundle);
+
+      // Immediately compile canon so the new CANON-CUSTOM diagnostic appears live
+      const checkRes = await fetch("/api/canon-check", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({ worldId: bundle.world.id }),
+      });
+      const checkData = await checkRes.json().catch(() => null);
+      if (checkRes.ok && checkData) {
+        if (checkData.bundle) setBundle(checkData.bundle);
+        if (checkData.result) setLastRun(checkData.result);
+        setHasUncheckedChanges(false);
+        setActiveTab("linter");
+        const count = checkData.result?.findings?.length ?? 0;
+        showToast(
+          "info",
+          `Saved custom rule "${input.name}" → PostgreSQL 17 compiled ${count} finding${count === 1 ? "" : "s"} in ${checkData.result?.sqlLatencyMs ?? 0}ms.`
+        );
+      } else {
+        showToast("success", `Saved custom rule "${input.name}". Click Check Canon to run it.`);
+      }
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDeleteCustomRule(ruleId: string) {
+    setBusyAction(`delete-rule:${ruleId}`);
+    setToast(null);
+    try {
+      const res = await fetch(
+        `/api/demo/rules?id=${encodeURIComponent(ruleId)}&worldId=${encodeURIComponent(bundle.world.id)}`,
+        {
+          method: "DELETE",
+          headers: buildHeaders(false),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not delete custom rule");
+      if (data.bundle) setBundle(data.bundle);
+
+      const checkRes = await fetch("/api/canon-check", {
+        method: "POST",
+        headers: buildHeaders(true),
+        body: JSON.stringify({ worldId: bundle.world.id }),
+      });
+      const checkData = await checkRes.json().catch(() => null);
+      if (checkRes.ok && checkData) {
+        if (checkData.bundle) setBundle(checkData.bundle);
+        if (checkData.result) setLastRun(checkData.result);
+      }
+      showToast("info", "Removed custom canon rule and recompiled.");
+    } catch (err) {
+      showToast("error", err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleProseLint(e: React.FormEvent) {
     e.preventDefault();
     if (proseText.trim().length < 15) {
@@ -658,7 +826,9 @@ export function WorldWorkspace({
           : "";
       showToast(
         total > 0 ? "info" : "success",
-        `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} (SQL: ${data.result.sqlCount} in ${data.result.sqlLatencyMs}ms · Nova: ${data.result.bedrockCount} in ${data.result.bedrockLatencyMs}ms).`
+        data.result?.bedrockStatus === "ok"
+          ? `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} (SQL: ${data.result.sqlCount} in ${data.result.sqlLatencyMs}ms · Nova: ${data.result.bedrockCount} in ${data.result.bedrockLatencyMs}ms).`
+          : `Extracted ${bundle.world.era_label} ${ext?.year}${locBit}${charBit} into PostgreSQL → Detected ${total} contradiction${total === 1 ? "" : "s"} in ${data.result?.sqlLatencyMs ?? 0}ms ($0 tokens; deep prose review skipped).`
       );
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : String(err));
@@ -729,6 +899,16 @@ export function WorldWorkspace({
               <ExternalLink className="h-3 w-3 opacity-60" />
             </Link>
           )}
+          {mode === "creator" && (
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition cursor-pointer"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" />
+              Import CSV / Markdown
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRunCanonCheck}
@@ -745,67 +925,74 @@ export function WorldWorkspace({
         </div>
       </div>
 
-      {/* Guided Judge Demo Bar */}
+      {/* Front Door: Paste a Chapter Draft (Primary Demo Interaction) */}
       {mode === "demo" && (
-        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-zinc-900/90 to-zinc-950 p-5 space-y-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-amber-300">
-                <Terminal className="h-3.5 w-3.5" />
-                Live Continuity Compiler Sandbox (PostgreSQL 17 SQL RPC · $0 LLM Tokens)
+        <div className="space-y-4">
+          <ProseFrontDoor
+            bundle={bundle}
+            busyAction={busyAction}
+            onCompileProse={handleFrontDoorCompileProse}
+          />
+
+          {/* Compact Secondary Sandbox Controls + Custom Rules + Inline Fact Editor */}
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-zinc-400">
+                <Terminal className="h-3.5 w-3.5 text-amber-400" />
+                Quick Presets &amp; Sandbox Controls
               </div>
-              <p className="text-sm text-zinc-300">
-                <strong className="text-zinc-100">1.</strong> Inject a conflicting draft (or edit any Year/Location/Tag inline below) →{" "}
-                <strong className="text-zinc-100">2.</strong> Click{" "}
-                <span className="text-amber-300 font-medium">Check Canon</span> →{" "}
-                <strong className="text-zinc-100">3.</strong> Apply a 1-click fix or record an Intentional Exception.
-              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleInjectScenario("ashfield_paradox")}
+                  disabled={busyAction !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-200 hover:bg-red-500/20 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {busyAction === "inject:ashfield_paradox" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Flame className="h-3.5 w-3.5 text-red-400" />
+                  )}
+                  Sample #1: Ashfield Paradox
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleInjectScenario("khazara_banquet")}
+                  disabled={busyAction !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/35 bg-orange-500/10 px-3 py-1.5 text-xs font-medium text-orange-200 hover:bg-orange-500/20 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {busyAction === "inject:khazara_banquet" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5 text-orange-400" />
+                  )}
+                  Sample #2: Ruined Khazara Banquet
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  disabled={busyAction !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {busyAction === "reset" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  )}
+                  Reset My Sandbox
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleInjectScenario("ashfield_paradox")}
-                disabled={busyAction !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/15 px-3.5 py-2 text-xs font-semibold text-red-200 hover:bg-red-500/25 disabled:opacity-50 transition cursor-pointer"
-              >
-                {busyAction === "inject:ashfield_paradox" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Flame className="h-3.5 w-3.5 text-red-400" />
-                )}
-                Inject #1: Ashfield Paradox
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleInjectScenario("khazara_banquet")}
-                disabled={busyAction !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/15 px-3.5 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-500/25 disabled:opacity-50 transition cursor-pointer"
-              >
-                {busyAction === "inject:khazara_banquet" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 text-orange-400" />
-                )}
-                Inject #2: Ruined Khazara Banquet
-              </button>
-
-              <button
-                type="button"
-                onClick={handleResetDemo}
-                disabled={busyAction !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50 transition cursor-pointer"
-              >
-                {busyAction === "reset" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RotateCcw className="h-3.5 w-3.5" />
-                )}
-                Reset My Sandbox
-              </button>
-            </div>
-          </div>
+            <CustomRulesPanel
+              bundle={bundle}
+              busyAction={busyAction}
+              onCreateRule={handleCreateCustomRule}
+              onDeleteRule={handleDeleteCustomRule}
+            />
 
           {/* Inline Editable Live Sandbox (kills "scripted toy" doubt) */}
           <div className="rounded-xl border border-sky-500/30 bg-sky-950/15 p-3.5 space-y-3">
@@ -1031,6 +1218,16 @@ export function WorldWorkspace({
             </div>
           </div>
         </div>
+        </div>
+      )}
+
+      {mode === "creator" && (
+        <CustomRulesPanel
+          bundle={bundle}
+          busyAction={busyAction}
+          onCreateRule={handleCreateCustomRule}
+          onDeleteRule={handleDeleteCustomRule}
+        />
       )}
 
       {/* Toast Notification */}
@@ -1080,18 +1277,21 @@ export function WorldWorkspace({
               Layer 2 · Amazon Nova Tool Call
             </div>
             <div className="mt-1 flex items-baseline justify-between gap-2">
-              <span className="text-xl font-bold text-zinc-100">
-                {lastRun.bedrockCount}{" "}
-                <span className="text-xs font-normal text-zinc-400">
-                  {lastRun.bedrockStatus === "ok"
-                    ? "narrative"
-                    : lastRun.bedrockStatus === "circuit_open"
-                      ? "paused (0ms)"
-                      : lastRun.bedrockStatus === "skipped_unconfigured"
-                        ? "disabled"
-                        : "restricted"}
+              {lastRun.bedrockStatus === "ok" ? (
+                <span className="text-xl font-bold text-zinc-100">
+                  {lastRun.bedrockCount}{" "}
+                  <span className="text-xs font-normal text-zinc-400">
+                    narrative
+                  </span>
                 </span>
-              </span>
+              ) : (
+                <span className="text-base font-semibold text-zinc-300">
+                  Skipped{" "}
+                  <span className="text-xs font-normal text-zinc-500">
+                    (restricted)
+                  </span>
+                </span>
+              )}
               <span className="font-mono text-xs text-amber-300">
                 {lastRun.bedrockLatencyMs} ms
               </span>
@@ -1188,8 +1388,7 @@ export function WorldWorkspace({
                   </div>
                 ) : (
                   <div className="text-zinc-400">
-                    — Deep Prose Review Unavailable (Amazon Nova Converse implemented; model
-                    invocation restricted on this AWS deployment)
+                    — {BEDROCK_SKIPPED_MESSAGE}
                   </div>
                 )}
               </div>
@@ -1238,13 +1437,14 @@ export function WorldWorkspace({
                     : ""}
                 </h2>
                 <p className="mx-auto mt-1 max-w-2xl text-sm text-zinc-400">
-                  All 5 deterministic PostgreSQL 17 rules (lifespans, founding/destruction
-                  years, and sworn vows) passed across {bundle.events.length} events in{" "}
+                  All 5 built-in PostgreSQL 17 rules plus{" "}
+                  {bundle.canonRules?.length ?? 0} author-defined rule
+                  {(bundle.canonRules?.length ?? 0) === 1 ? "" : "s"} passed across{" "}
+                  {bundle.events.length} events in{" "}
                   <span className="font-mono text-sky-300">
                     {lastRun?.sqlLatencyMs ?? 0} ms
                   </span>{" "}
-                  for 0 LLM tokens. Optional Amazon Nova deep prose review is currently
-                  paused on this AWS deployment.
+                  for 0 LLM tokens. {BEDROCK_SKIPPED_MESSAGE}
                 </p>
               </div>
             ) : (
@@ -1258,7 +1458,7 @@ export function WorldWorkspace({
                     ? `PostgreSQL 17 SQL (${lastRun.sqlLatencyMs}ms) and Amazon Nova (${lastRun.bedrockLatencyMs}ms) found 0 contradictions across ${bundle.events.length} events.`
                     : `Clean seeded baseline: ${bundle.events.length} published canon events and ${bundle.characters.length} characters with 0 open contradictions.`}
                   {mode === "demo" && !lastRun
-                    ? ' Click "Inject #1: Ashfield Paradox" above and click Check Canon to watch PostgreSQL 17 catch both a dead commander (CANON-001) and a broken Bloodless Oath (CANON-005).'
+                    ? ' Click "Compile Prose & Check Canon" above to watch PostgreSQL 17 catch both a dead commander (CANON-001) and a broken Bloodless Oath (CANON-005) from raw prose.'
                     : ""}
                 </p>
               </div>
@@ -1630,7 +1830,7 @@ export function WorldWorkspace({
                           modelId:
                             lastRun?.bedrockToolContract?.modelId ??
                             "global.amazon.nova-2-lite-v1:0",
-                          region: lastRun?.bedrockToolContract?.region ?? "us-east-1",
+                          region: lastRun?.bedrockToolContract?.region ?? "ap-southeast-2",
                           toolName:
                             lastRun?.bedrockToolContract?.toolName ??
                             "report_canon_contradictions",
@@ -2211,6 +2411,16 @@ export function WorldWorkspace({
             </button>
           </form>
         </div>
+      )}
+      {mode === "creator" && (
+        <WorldImportModal
+          worldId={bundle.world.id}
+          open={importModalOpen}
+          onClose={() => setImportModalOpen(false)}
+          onImported={async () => {
+            window.location.reload();
+          }}
+        />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import type {
   CanonCheck,
+  CanonRule,
   Character,
   CharacterRelationship,
   EventParticipant,
@@ -77,6 +78,15 @@ export async function fetchWorldBundleById(
         .eq("world_id", worldId)
         .order("created_at", { ascending: false });
 
+  const canonRulesPromise = publishedOnly
+    ? Promise.resolve({ data: [], error: null })
+    : client
+        .from("canon_rules")
+        .select("*")
+        .eq("world_id", worldId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: true });
+
   const [
     factionsRes,
     locationsRes,
@@ -85,6 +95,7 @@ export async function fetchWorldBundleById(
     participantsRes,
     relationshipsRes,
     canonChecksRes,
+    canonRulesRes,
   ] = await Promise.all([
     factionsQ,
     locationsQ,
@@ -93,6 +104,7 @@ export async function fetchWorldBundleById(
     participantsQ,
     relationshipsQ,
     canonChecksPromise,
+    canonRulesPromise,
   ]);
 
   const errors = [
@@ -109,20 +121,31 @@ export async function fetchWorldBundleById(
     throw new Error(`Failed to fetch world entities: ${errors[0].message}`);
   }
 
+  // Gracefully degrade if canon_rules table hasn't been migrated yet
+  let canonRules: CanonRule[] = canonRulesRes.error
+    ? []
+    : ((canonRulesRes.data ?? []) as CanonRule[]);
+
   let events = (eventsRes.data ?? []) as LoreEvent[];
   let canonChecks = (canonChecksRes.data ?? []) as CanonCheck[];
 
-  // Scope non-seeded demo drafts & findings to this visitor's demo_session_id
-  // so concurrent judges never see or clobber each other's drafts.
+  // Airtight per-visitor demo session isolation:
+  // Never leak unpublished legacy (demo_session_id = null) drafts or another visitor's drafts.
   if (demoSessionId && !publishedOnly) {
     events = events.filter((e) => {
       if (!("demo_session_id" in e)) return true;
-      return e.demo_session_id === null || e.demo_session_id === demoSessionId;
+      return (
+        e.demo_session_id === demoSessionId ||
+        (e.demo_session_id === null && e.is_published)
+      );
     });
     canonChecks = canonChecks.filter((c) => {
       if (!("demo_session_id" in c)) return true;
       return c.demo_session_id === demoSessionId;
     });
+    canonRules = canonRules.filter(
+      (r) => r.demo_session_id === null || r.demo_session_id === demoSessionId
+    );
   }
 
   const eventIds = new Set(events.map((e) => e.id));
@@ -139,6 +162,7 @@ export async function fetchWorldBundleById(
     participants,
     relationships: (relationshipsRes.data ?? []) as CharacterRelationship[],
     canonChecks,
+    canonRules,
   };
 }
 
