@@ -50,10 +50,16 @@ export default async function PublicWikiPage({
             {bundle.world.is_demo ? "Back to Live Demo Studio" : "Back to LoreKeeper"}
           </Link>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-mono text-emerald-300">
-            <Lock className="h-3 w-3" />
-            Public SSR Wiki · Unpublished Drafts Filtered by PostgreSQL RLS
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-[11px] font-mono text-sky-300">
+              <ShieldCheck className="h-3 w-3" />
+              Timeline &amp; Vow Checked
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-mono text-emerald-300">
+              <Lock className="h-3 w-3" />
+              Public SSR Wiki · Unpublished Drafts Filtered by PostgreSQL RLS
+            </span>
+          </div>
         </div>
 
         <div className="mt-5 flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-amber-400">

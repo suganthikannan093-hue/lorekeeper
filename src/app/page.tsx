@@ -7,7 +7,7 @@ import {
   Lock,
   SearchCheck,
   ShieldCheck,
-  Sparkles,
+  Terminal,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -22,7 +22,7 @@ export default function HomePage() {
       <section className="relative mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 lg:pt-24">
         <div className="mx-auto max-w-3xl text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-mono text-amber-300">
-            <Sparkles className="h-3.5 w-3.5" />
+            <Terminal className="h-3.5 w-3.5" />
             AWS Amplify Gen 3 · PostgreSQL 17 + RLS · Amazon Nova Tool Calling
           </div>
 
@@ -148,7 +148,7 @@ export default function HomePage() {
             <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
               Built on Amplify Gen 3&apos;s serverless PostgreSQL 17 with normalized foreign
               keys across Worlds, Factions, Locations, Characters, Events, Participants, and
-              Relationships—plus a 4-check <code className="text-zinc-300">SECURITY INVOKER</code>{" "}
+              Relationships—plus a 5-check <code className="text-zinc-300">SECURITY INVOKER</code>{" "}
               SQL Canon RPC.
             </p>
           </div>
@@ -161,9 +161,10 @@ export default function HomePage() {
               SQL-First Continuity Compiler
             </h2>
             <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
-              Hard lifespan, founding, and destruction dates are checked deterministically in
-              SQL at $0 token cost first, then passed to Amazon Nova Converse Tool Calling to
-              audit oaths, loyalties, and causality with strict Zod-validated JSON.
+              Lifespans, location founding/destruction dates, and character sworn vows
+              (CANON-001 through CANON-005) compile deterministically in PostgreSQL 17 at $0
+              token cost with 1-click fixes or Intentional Exceptions—plus an optional Amazon
+              Nova Converse deep prose pass.
             </p>
           </div>
 

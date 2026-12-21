@@ -4,6 +4,7 @@ import {
   createServiceServerClient,
   getServerSessionUser,
 } from "@/lib/amplify-server";
+import { EXCEPTION_REASON_LABELS } from "@/lib/canon-schema";
 import {
   DEMO_SESSION_HEADER,
   isSeededDemoEventId,
@@ -20,11 +21,22 @@ const ResolveSchema = z.object({
       "move_event_year",
       "mark_flashback",
       "remove_participant",
+      "remove_event_tag",
+      "mark_exception",
       "delete_event",
       "dismiss",
     ])
     .default("apply_suggested"),
   newYear: z.number().int().min(1).max(9999).optional(),
+  exceptionReason: z
+    .enum([
+      "ghost_resurrection",
+      "flashback_framing",
+      "deliberate_oath_break",
+      "unreliable_narrator",
+    ])
+    .optional(),
+  exceptionNote: z.string().trim().max(200).optional(),
 });
 
 export async function POST(
@@ -95,12 +107,13 @@ export async function POST(
     if (
       worldRow.is_demo &&
       chosenAction !== "dismiss" &&
+      chosenAction !== "mark_exception" &&
       isSeededDemoEventId(targetEventId)
     ) {
       return NextResponse.json(
         {
           error:
-            "Seeded canon events in The Shattered Reach are protected and cannot be deleted or mutated. Dismiss this finding or modify your own draft event instead.",
+            "Seeded canon events in The Shattered Reach are protected and cannot be deleted or mutated. Record an Intentional Exception, dismiss this finding, or modify your own draft event instead.",
         },
         { status: 403 }
       );
@@ -139,6 +152,66 @@ export async function POST(
         if (delErr) throw new Error(delErr.message);
         appliedSummary = "Removed conflicting participant from event";
       }
+    } else if (chosenAction === "remove_event_tag" && targetEventId) {
+      const tagToRemove = finding.suggested_fix_payload?.remove_tag;
+      if (tagToRemove) {
+        const { data: evRow, error: evErr } = await admin
+          .from("events")
+          .select("event_tags")
+          .eq("id", targetEventId)
+          .maybeSingle();
+
+        if (!evErr && evRow) {
+          const currentTags = Array.isArray((evRow as { event_tags?: string[] }).event_tags)
+            ? ((evRow as { event_tags?: string[] }).event_tags as string[])
+            : [];
+          const nextTags = currentTags.filter(
+            (t) => t.toLowerCase() !== tagToRemove.toLowerCase()
+          );
+          const { error: updErr } = await admin
+            .from("events")
+            .update({ event_tags: nextTags })
+            .eq("id", targetEventId);
+          if (updErr) throw new Error(updErr.message);
+          appliedSummary = `Removed "${tagToRemove}" tag from draft event`;
+        }
+      }
+    } else if (chosenAction === "mark_exception") {
+      const reason = parsed.data.exceptionReason ?? "ghost_resurrection";
+      const note = parsed.data.exceptionNote?.trim() || null;
+      const reasonLabel = EXCEPTION_REASON_LABELS[reason] ?? reason;
+
+      const exceptionUpdate = await admin
+        .from("canon_checks")
+        .update({
+          status: "exception",
+          exception_reason: reason,
+          exception_note: note,
+          resolved_at: new Date().toISOString(),
+        })
+        .eq("id", finding.id);
+
+      if (exceptionUpdate.error) {
+        // Pre-migration fallback: store exception metadata in suggested_fix_payload with status='dismissed'
+        const mergedPayload = {
+          ...(finding.suggested_fix_payload ?? {}),
+          exception_reason: reason,
+          ...(note ? { exception_note: note } : {}),
+        };
+        const fallbackUpdate = await admin
+          .from("canon_checks")
+          .update({
+            status: "dismissed",
+            suggested_fix_payload: mergedPayload,
+            resolved_at: new Date().toISOString(),
+          })
+          .eq("id", finding.id);
+        if (fallbackUpdate.error) {
+          throw new Error(fallbackUpdate.error.message);
+        }
+      }
+
+      appliedSummary = `Recorded Intentional Exception (${reasonLabel})`;
     } else if (chosenAction === "delete_event" && targetEventId) {
       const { error: delErr } = await admin
         .from("events")
@@ -148,9 +221,8 @@ export async function POST(
       appliedSummary = "Deleted conflicting draft event";
     }
 
-    const nextStatus = chosenAction === "dismiss" ? "dismissed" : "resolved";
-
-    if (chosenAction !== "delete_event") {
+    if (chosenAction !== "delete_event" && chosenAction !== "mark_exception") {
+      const nextStatus = chosenAction === "dismiss" ? "dismissed" : "resolved";
       await admin
         .from("canon_checks")
         .update({

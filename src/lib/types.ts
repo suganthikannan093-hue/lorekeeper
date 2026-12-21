@@ -54,6 +54,8 @@ export interface Character {
   death_year: number | null;
   traits: string;
   bio: string;
+  vow_forbids?: string | null;
+  vow_description?: string | null;
   is_published: boolean;
   created_at: string;
 }
@@ -67,6 +69,7 @@ export interface LoreEvent {
   year: number;
   category: string;
   summary: string;
+  event_tags?: string[];
   is_flashback: boolean;
   is_published: boolean;
   demo_session_id?: string | null;
@@ -97,7 +100,12 @@ export interface CharacterRelationship {
 
 export type CanonCheckSource = "sql_deterministic" | "bedrock_llm";
 export type CanonCheckSeverity = "critical" | "warning" | "info";
-export type CanonCheckStatus = "open" | "resolved" | "dismissed";
+export type CanonCheckStatus = "open" | "resolved" | "dismissed" | "exception";
+export type ExceptionReason =
+  | "ghost_resurrection"
+  | "flashback_framing"
+  | "deliberate_oath_break"
+  | "unreliable_narrator";
 
 export interface SuggestedFixPayload {
   event_id?: string;
@@ -105,7 +113,10 @@ export interface SuggestedFixPayload {
   is_flashback?: boolean;
   alt_mark_flashback?: boolean;
   remove_character_id?: string;
+  remove_tag?: string;
   note?: string;
+  exception_reason?: ExceptionReason;
+  exception_note?: string;
 }
 
 export interface CanonCheck {
@@ -124,6 +135,8 @@ export interface CanonCheck {
   suggested_fix_label: string;
   suggested_fix_payload: SuggestedFixPayload;
   status: CanonCheckStatus;
+  exception_reason?: ExceptionReason | string | null;
+  exception_note?: string | null;
   model_id: string;
   demo_session_id?: string | null;
   created_at: string;
@@ -151,6 +164,7 @@ export interface BedrockToolContract {
 }
 
 export interface SqlFindingSummary {
+  ruleId: string;
   event_id: string | null;
   character_id: string | null;
   contradiction_type: string;
@@ -160,12 +174,18 @@ export interface SqlFindingSummary {
   suggested_fix_action: string;
 }
 
+export type BedrockRunStatus =
+  | "ok"
+  | "skipped_unconfigured"
+  | "circuit_open"
+  | "fallback_error";
+
 export interface CanonLinterRunResult {
   worldId: string;
   findings: CanonCheck[];
   sqlCount: number;
   bedrockCount: number;
-  bedrockStatus: "ok" | "skipped_unconfigured" | "fallback_error";
+  bedrockStatus: BedrockRunStatus;
   bedrockMessage?: string;
   modelUsed: string;
   sqlLatencyMs: number;

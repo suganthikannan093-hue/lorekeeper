@@ -25,6 +25,14 @@ export function parseDemoSessionId(raw: string | null | undefined): string | nul
   return DEMO_SESSION_REGEX.test(trimmed) ? trimmed : null;
 }
 
+export const COMMON_EVENT_TAGS = [
+  "artillery",
+  "siege",
+  "combat",
+  "diplomacy",
+  "espionage",
+] as const;
+
 export const SEEDED_DEMO_EVENTS = [
   {
     id: "60000000-0000-4000-8000-000000000001",
@@ -107,20 +115,97 @@ export const SEEDED_DEMO_EVENTS = [
 ] as const;
 
 export const SEEDED_DEMO_PARTICIPANTS = [
-  { id: "70000000-0000-4000-8000-000000000001", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000001", character_id: "40000000-0000-4000-8000-000000000004", role: "Oathgiver" },
-  { id: "70000000-0000-4000-8000-000000000002", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000002", character_id: "40000000-0000-4000-8000-000000000002", role: "Signatory" },
-  { id: "70000000-0000-4000-8000-000000000003", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000002", character_id: "40000000-0000-4000-8000-000000000008", role: "Signatory" },
-  { id: "70000000-0000-4000-8000-000000000004", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000003", character_id: "40000000-0000-4000-8000-000000000008", role: "Victim" },
-  { id: "70000000-0000-4000-8000-000000000005", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000004", character_id: "40000000-0000-4000-8000-000000000001", role: "Defender (Fallen)" },
-  { id: "70000000-0000-4000-8000-000000000006", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000004", character_id: "40000000-0000-4000-8000-000000000003", role: "Besieging Commander" },
-  { id: "70000000-0000-4000-8000-000000000007", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000004", character_id: "40000000-0000-4000-8000-000000000006", role: "Evacuation Leader" },
-  { id: "70000000-0000-4000-8000-000000000008", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000005", character_id: "40000000-0000-4000-8000-000000000004", role: "Host" },
-  { id: "70000000-0000-4000-8000-000000000009", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000005", character_id: "40000000-0000-4000-8000-000000000002", role: "Envoy" },
-  { id: "70000000-0000-4000-8000-000000000010", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000005", character_id: "40000000-0000-4000-8000-000000000007", role: "Chronicler" },
-  { id: "70000000-0000-4000-8000-000000000011", world_id: DEMO_WORLD_ID, owner_id: DEMO_OWNER_ID, event_id: "60000000-0000-4000-8000-000000000006", character_id: "40000000-0000-4000-8000-000000000005", role: "Chief Architect" },
+  {
+    id: "70000000-0000-4000-8000-000000000001",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000001",
+    character_id: "40000000-0000-4000-8000-000000000004",
+    role: "Oathkeeper",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000002",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000002",
+    character_id: "40000000-0000-4000-8000-000000000002",
+    role: "Covenant Signatory",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000003",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000002",
+    character_id: "40000000-0000-4000-8000-000000000008",
+    role: "Directorate Envoy",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000004",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000003",
+    character_id: "40000000-0000-4000-8000-000000000008",
+    role: "Assassinated Envoy",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000005",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000004",
+    character_id: "40000000-0000-4000-8000-000000000001",
+    role: "Defender (Fallen)",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000006",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000004",
+    character_id: "40000000-0000-4000-8000-000000000003",
+    role: "Siege Commander",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000007",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000004",
+    character_id: "40000000-0000-4000-8000-000000000006",
+    role: "Evacuation Captain",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000008",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000005",
+    character_id: "40000000-0000-4000-8000-000000000004",
+    role: "Host",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000009",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000005",
+    character_id: "40000000-0000-4000-8000-000000000002",
+    role: "Covenant Negotiator",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000010",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000006",
+    character_id: "40000000-0000-4000-8000-000000000005",
+    role: "Chief Artificer",
+  },
+  {
+    id: "70000000-0000-4000-8000-000000000011",
+    world_id: DEMO_WORLD_ID,
+    owner_id: DEMO_OWNER_ID,
+    event_id: "60000000-0000-4000-8000-000000000006",
+    character_id: "40000000-0000-4000-8000-000000000003",
+    role: "Client Commander",
+  },
 ] as const;
 
-export interface DemoScenarioDefinition {
+export interface DemoContradictionScenario {
   key: "ashfield_paradox" | "khazara_banquet";
   label: string;
   description: string;
@@ -131,6 +216,7 @@ export interface DemoScenarioDefinition {
     category: string;
     location_id: string;
     summary: string;
+    event_tags: string[];
     is_flashback: boolean;
     is_published: boolean;
   };
@@ -141,48 +227,45 @@ export interface DemoScenarioDefinition {
 }
 
 export const DEMO_SCENARIOS: Record<
-  DemoScenarioDefinition["key"],
-  DemoScenarioDefinition
+  DemoContradictionScenario["key"],
+  DemoContradictionScenario
 > = {
   ashfield_paradox: {
     key: "ashfield_paradox",
-    label: "Battle of Ashfield (Year 405)",
+    label: "Dead Marshal + Bloodless Oath Clash",
     description:
-      "Drafts a Chapter 12 battle where Lord Varyn Solis (died Year 402) leads the vanguard and sworn pacifist Elder Mira directs siege artillery.",
+      "Drafts a Year 405 artillery battle where Lord Varyn Solis (died Year 402) leads the vanguard and sworn pacifist Elder Mira Oakhaven (vow_forbids = 'artillery') directs siege cannons.",
     expectedLayers:
-      "Triggers BOTH PostgreSQL SQL posthumous check (Varyn died 402) AND Amazon Nova oath violation check (Elder Mira's Bloodless Oath).",
+      "Triggers BOTH PostgreSQL 17 SQL checks at $0 tokens: CANON-001 (posthumous participation: Varyn died 402) AND CANON-005 (sworn-vow conflict: Elder Mira's Bloodless Oath forbids artillery).",
     event: {
       title: "Draft: The Battle of Ashfield",
       year: 405,
       category: "Battle",
       location_id: "30000000-0000-4000-8000-000000000003", // Ashfield Basin
       summary:
-        "Lord Varyn Solis personally leads the Sunspire vanguard across Ashfield Basin in Year 405, while Elder Mira Oakhaven directs Verdant Veil siege cannons to shell the Directorate camp.",
+        "Lord Varyn Solis rallies the Sunspire vanguard in Year 405 while Elder Mira Oakhaven personally orders Verdant Veil artillery batteries to bombard the Directorate supply camp.",
+      event_tags: ["artillery", "siege"],
       is_flashback: false,
       is_published: false,
     },
     participants: [
       {
         character_id: "40000000-0000-4000-8000-000000000001", // Lord Varyn Solis (died 402!)
-        role: "Field Commander",
+        role: "Vanguard Commander",
       },
       {
-        character_id: "40000000-0000-4000-8000-000000000004", // Elder Mira Oakhaven (sworn pacifist!)
+        character_id: "40000000-0000-4000-8000-000000000004", // Elder Mira Oakhaven (vow_forbids: artillery!)
         role: "Artillery Director",
-      },
-      {
-        character_id: "40000000-0000-4000-8000-000000000003", // General Kaelen Thorne
-        role: "Opposing Commander",
       },
     ],
   },
   khazara_banquet: {
     key: "khazara_banquet",
-    label: "Victory Banquet at Khazara (Year 406)",
+    label: "Banquet in Destroyed Citadel + Blood Feud",
     description:
-      "Drafts a peace gala inside the Citadel of Khazara (razed in Year 402) with bitter enemies Kaelen Thorne and Sera Dain toasting as allies.",
+      "Drafts a Year 406 victory gala inside the intact halls of the Citadel of Khazara (razed to volcanic glass in Year 402), hosted by General Thorne with his sworn enemy Captain Sera Dain toasting him.",
     expectedLayers:
-      "Triggers BOTH PostgreSQL SQL destroyed-location check (Khazara razed 402) AND Amazon Nova relationship conflict check.",
+      "Triggers PostgreSQL 17 CANON-003 (destroyed-location conflict: Khazara razed 402) at $0 tokens, plus Amazon Nova deep prose review for rivalry clashes when enabled.",
     event: {
       title: "Draft: Grand Banquet at Khazara",
       year: 406,
@@ -190,6 +273,7 @@ export const DEMO_SCENARIOS: Record<
       location_id: "30000000-0000-4000-8000-000000000002", // Citadel of Khazara (destroyed 402!)
       summary:
         "General Kaelen Thorne hosts a lavish candlelit victory banquet inside the intact marble halls of the Citadel of Khazara, where Captain Sera Dain warmly celebrates his triumph.",
+      event_tags: ["diplomacy"],
       is_flashback: false,
       is_published: false,
     },
@@ -203,27 +287,5 @@ export const DEMO_SCENARIOS: Record<
         role: "Guest of Honor",
       },
     ],
-  },
-};
-
-/**
- * Clearly labeled simulated Layer 2 output shown ONLY inside the collapsible
- * "Inspect Compiler Payload" drawer when a judge toggles
- * "Preview Sample Nova Output (Simulated — Live Bedrock Pending)".
- */
-export const SAMPLE_NOVA_FINDING = {
-  simulated: true,
-  toolName: "report_canon_contradictions",
-  modelId: "global.amazon.nova-2-lite-v1:0",
-  finding: {
-    severity: "warning" as const,
-    contradiction_type: "oath_violation",
-    title: "Elder Mira Oakhaven violates the Bloodless Oath",
-    explanation:
-      'Elder Mira Oakhaven bound the Verdant Veil to perpetual pacifism in "The Bloodless Oath of Thornhaven" (Year 370), yet "Draft: The Battle of Ashfield" (Year 405) casts her as Artillery Director shelling the Directorate camp.',
-    evidence:
-      "Event Year 370 (The Bloodless Oath of Thornhaven) + factions.alignment = 'Pacifist / Archival' vs Draft Event Year 405 (role = 'Artillery Director')",
-    suggested_fix_action: "remove_participant",
-    suggested_fix_label: "Remove Elder Mira from Artillery Director role",
   },
 };
