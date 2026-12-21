@@ -1,13 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  BookOpen,
-  Lock,
-  MapPin,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, BookOpen, ShieldCheck } from "lucide-react";
 import { createAnonServerClient } from "@/lib/amplify-server";
 import { fetchPublishedWorldBundleBySlug } from "@/lib/world-data";
 import { WorldGraph } from "@/components/WorldGraph";
@@ -35,122 +28,136 @@ export default async function PublicWikiPage({
 
   const factionById = new Map(bundle.factions.map((f) => [f.id, f]));
   const locationById = new Map(bundle.locations.map((l) => [l.id, l]));
-  const charById = new Map(bundle.characters.map((c) => [c.id, c]));
+  const characterById = new Map(bundle.characters.map((c) => [c.id, c]));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 space-y-10">
-      {/* Header */}
-      <div className="border-b border-zinc-800 pb-8">
+    <article className="mx-auto max-w-4xl px-4 py-12 sm:px-6 space-y-14">
+      {/* Masthead & Single Dignified Verification Seal */}
+      <header className="space-y-6 border-b border-white/[0.08] pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            href={bundle.world.is_demo ? "/demo" : "/"}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-amber-300 transition"
+            href="/demo"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-400 hover:text-amber-300 transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            {bundle.world.is_demo ? "Back to Live Demo Studio" : "Back to LoreKeeper"}
+            Back to Live Demo Studio
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-[11px] font-mono text-sky-300">
-              <ShieldCheck className="h-3 w-3" />
-              Timeline &amp; Vow Checked
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-mono text-emerald-300">
-              <Lock className="h-3 w-3" />
-              Public SSR Wiki · Unpublished Drafts Filtered by PostgreSQL RLS
+          <div
+            title="Served via PostgreSQL Row-Level Security: only is_published = true canon entries are returned; private drafts and continuity warnings never leave the database."
+            className="inline-flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/[0.07] px-3 py-1.5 font-mono text-[11px] text-emerald-300"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Timeline &amp; Vow Checked</span>
+            <span className="text-emerald-700">·</span>
+            <span className="text-stone-300 tabular-nums">
+              RLS Published Canon ({bundle.events.length} Events ·{" "}
+              {bundle.characters.length} Characters)
             </span>
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-amber-400">
-          <BookOpen className="h-4 w-4" />
-          Published Canon Encyclopedia
+        <div className="space-y-3 pt-2">
+          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-amber-400/90">
+            <BookOpen className="h-3.5 w-3.5" />
+            Published Canon Encyclopedia
+          </div>
+          <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.02em] text-stone-100 leading-[1.05]">
+            {bundle.world.name}
+          </h1>
+          {bundle.world.tagline && (
+            <p className="font-serif italic text-xl sm:text-2xl text-amber-200/85 leading-snug max-w-prose">
+              {bundle.world.tagline}
+            </p>
+          )}
+          {bundle.world.summary && (
+            <p className="pt-1 text-base text-stone-300 leading-relaxed max-w-prose">
+              {bundle.world.summary}
+            </p>
+          )}
         </div>
-        <h1 className="mt-2 font-serif text-4xl sm:text-5xl font-bold text-zinc-100">
-          {bundle.world.name}
-        </h1>
-        {bundle.world.tagline && (
-          <p className="mt-2 font-serif text-xl italic text-amber-200/80">
-            {bundle.world.tagline}
-          </p>
-        )}
-        <p className="mt-3 max-w-3xl text-sm text-zinc-400 leading-relaxed">
-          {bundle.world.summary}
-        </p>
+      </header>
 
-        <div className="mt-5 inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3.5 py-2 text-xs text-zinc-400">
-          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-          Showing only <code className="text-emerald-300">is_published = true</code>{" "}
-          canon entries ({bundle.events.length} events · {bundle.characters.length}{" "}
-          characters). Private draft events and continuity warnings never appear here.
+      {/* Book-Grade Chronology */}
+      <section className="space-y-6">
+        <div className="flex items-baseline justify-between border-b border-white/[0.07] pb-3">
+          <h2 className="font-serif text-3xl font-semibold text-stone-100">
+            Established Chronology
+          </h2>
+          <span className="font-mono text-[11px] uppercase tracking-wider text-stone-500 tabular-nums">
+            {bundle.events.length} Published Entries
+          </span>
         </div>
-      </div>
 
-      {/* Published Timeline */}
-      <section>
-        <h2 className="font-serif text-3xl font-semibold text-zinc-100 mb-5">
-          Established Chronology
-        </h2>
-        <div className="relative space-y-4 pl-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-px before:bg-zinc-800">
-          {bundle.events.map((event) => {
-            const loc = event.location_id
-              ? locationById.get(event.location_id)
-              : null;
-            const participants = bundle.participants.filter(
-              (p) => p.event_id === event.id
-            );
+        <ol className="relative space-y-8 border-l border-white/[0.1] pl-6 sm:pl-8">
+          {bundle.events.map((ev) => {
+            const loc = ev.location_id ? locationById.get(ev.location_id) : null;
+            const participants = bundle.participants
+              .filter((p) => p.event_id === ev.id)
+              .map((p) => ({
+                char: characterById.get(p.character_id),
+                role: p.role,
+              }))
+              .filter((x) => x.char);
 
             return (
-              <article
-                key={event.id}
-                className="relative rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"
-              >
-                <span className="absolute -left-[22px] top-6 h-3 w-3 rounded-full border-2 border-[#0a0c10] bg-amber-400" />
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                  <span className="rounded bg-amber-500/15 px-2 py-0.5 font-bold text-amber-300">
-                    {bundle.world.era_label} {event.year}
+              <li key={ev.id} className="relative space-y-2">
+                <span className="absolute -left-[29px] sm:-left-[37px] top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-4 ring-[#0a0c10]" />
+
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-amber-300">
+                    {bundle.world.era_label} {ev.year}
                   </span>
-                  <span className="text-zinc-400">{event.category}</span>
-                </div>
-                <h3 className="mt-2 font-serif text-2xl font-semibold text-zinc-100">
-                  {event.title}
-                </h3>
-                <p className="mt-1.5 text-sm text-zinc-300 leading-relaxed">
-                  {event.summary}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  <span className="text-stone-700">·</span>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-stone-400">
+                    {ev.category}
+                  </span>
                   {loc && (
-                    <span className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300">
-                      <MapPin className="h-3 w-3 text-amber-400" />
-                      {loc.name}
-                    </span>
+                    <>
+                      <span className="text-stone-700">·</span>
+                      <span className="text-xs text-stone-400">{loc.name}</span>
+                    </>
                   )}
-                  {participants.map((part) => {
-                    const char = charById.get(part.character_id);
-                    if (!char) return null;
-                    return (
-                      <span
-                        key={part.id}
-                        className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-zinc-300"
-                      >
-                        <Users className="h-3 w-3 text-zinc-500" />
-                        {char.name} ·{" "}
-                        <span className="text-zinc-500">{part.role}</span>
-                      </span>
-                    );
-                  })}
                 </div>
-              </article>
+
+                <h3 className="font-serif text-2xl font-semibold text-stone-100 leading-snug">
+                  {ev.title}
+                </h3>
+
+                <p className="text-sm sm:text-base text-stone-300 leading-relaxed max-w-prose">
+                  {ev.summary}
+                </p>
+
+                {participants.length > 0 && (
+                  <p className="pt-1 text-xs text-stone-500">
+                    <span className="font-mono uppercase tracking-wider text-stone-500 mr-2">
+                      Figures:
+                    </span>
+                    {participants.map((p, i) => (
+                      <span key={p.char!.id} className="text-stone-300">
+                        {p.char!.name}
+                        <span className="text-stone-500"> ({p.role})</span>
+                        {i < participants.length - 1 ? " · " : ""}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ol>
       </section>
 
       {/* Interactive Relationship Graph */}
-      <section>
-        <h2 className="font-serif text-3xl font-semibold text-zinc-100 mb-5">
-          Allegiances &amp; Relationships
-        </h2>
+      <section className="space-y-5">
+        <div className="flex items-baseline justify-between border-b border-white/[0.07] pb-3">
+          <h2 className="font-serif text-3xl font-semibold text-stone-100">
+            Allegiances &amp; Relationships
+          </h2>
+          <span className="font-mono text-[11px] uppercase tracking-wider text-stone-500 tabular-nums">
+            {bundle.relationships.length} Links
+          </span>
+        </div>
         <WorldGraph
           characters={bundle.characters}
           factions={bundle.factions}
@@ -159,33 +166,89 @@ export default async function PublicWikiPage({
         />
       </section>
 
-      {/* Factions & Locations */}
-      <section className="grid gap-8 lg:grid-cols-2">
-        <div>
-          <h2 className="font-serif text-3xl font-semibold text-zinc-100 mb-4">
+      {/* Dramatis Personae */}
+      <section className="space-y-6">
+        <div className="flex items-baseline justify-between border-b border-white/[0.07] pb-3">
+          <h2 className="font-serif text-3xl font-semibold text-stone-100">
+            Dramatis Personae
+          </h2>
+          <span className="font-mono text-[11px] uppercase tracking-wider text-stone-500 tabular-nums">
+            {bundle.characters.length} Figures
+          </span>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          {bundle.characters.map((c) => {
+            const faction = c.faction_id ? factionById.get(c.faction_id) : null;
+            return (
+              <div
+                key={c.id}
+                className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-xl font-semibold text-stone-100 leading-tight">
+                      {c.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-stone-400">
+                      {c.title}
+                      {faction ? ` · ${faction.name}` : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 font-mono text-[11px] uppercase tracking-wider ${
+                      c.status === "deceased"
+                        ? "text-red-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {c.status}
+                  </span>
+                </div>
+
+                <p className="text-sm text-stone-300 leading-relaxed">{c.bio}</p>
+
+                <div className="pt-1 font-mono text-[11px] tabular-nums text-stone-500">
+                  Born {bundle.world.era_label} {c.birth_year ?? "?"}
+                  {c.death_year
+                    ? ` — Died ${bundle.world.era_label} ${c.death_year}`
+                    : " — Present"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Factions & Key Locations */}
+      <section className="grid gap-10 md:grid-cols-2">
+        <div className="space-y-5">
+          <h2 className="font-serif text-3xl font-semibold text-stone-100 border-b border-white/[0.07] pb-3">
             Great Factions
           </h2>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {bundle.factions.map((f) => (
               <div
                 key={f.id}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+                className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 space-y-1.5"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-baseline justify-between gap-2">
                   <h3
                     className="font-serif text-xl font-semibold"
                     style={{ color: f.color }}
                   >
                     {f.name}
                   </h3>
-                  <span className="font-mono text-xs text-zinc-500">
-                    Est. {bundle.world.era_label} {f.founded_year ?? "?"}
+                  <span className="font-mono text-[11px] tabular-nums text-stone-500">
+                    Est. {bundle.world.era_label} {f.founded_year}
                   </span>
                 </div>
-                <p className="text-xs italic text-zinc-400 mt-0.5">
-                  &ldquo;{f.motto}&rdquo;
-                </p>
-                <p className="mt-2 text-xs text-zinc-300 leading-relaxed">
+                {f.motto && (
+                  <p className="font-serif italic text-sm text-stone-400">
+                    &ldquo;{f.motto}&rdquo;
+                  </p>
+                )}
+                <p className="pt-1 text-xs text-stone-300 leading-relaxed">
                   {f.description}
                 </p>
               </div>
@@ -193,11 +256,11 @@ export default async function PublicWikiPage({
           </div>
         </div>
 
-        <div>
-          <h2 className="font-serif text-3xl font-semibold text-zinc-100 mb-4">
+        <div className="space-y-5">
+          <h2 className="font-serif text-3xl font-semibold text-stone-100 border-b border-white/[0.07] pb-3">
             Key Locations
           </h2>
-          <div className="space-y-3">
+          <div className="space-y-4">
             {bundle.locations.map((l) => {
               const faction = l.controlling_faction_id
                 ? factionById.get(l.controlling_faction_id)
@@ -205,14 +268,14 @@ export default async function PublicWikiPage({
               return (
                 <div
                   key={l.id}
-                  className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+                  className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 space-y-1.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-serif text-xl font-semibold text-zinc-100">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="font-serif text-xl font-semibold text-stone-100">
                       {l.name}
                     </h3>
                     <span
-                      className={`font-mono text-xs ${
+                      className={`font-mono text-[11px] tabular-nums ${
                         l.destroyed_year ? "text-red-400" : "text-emerald-400"
                       }`}
                     >
@@ -221,11 +284,11 @@ export default async function PublicWikiPage({
                         : l.status}
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-xs text-stone-500">
                     {l.region}
                     {faction ? ` · ${faction.name}` : ""}
                   </p>
-                  <p className="mt-2 text-xs text-zinc-300 leading-relaxed">
+                  <p className="pt-1 text-xs text-stone-300 leading-relaxed">
                     {l.description}
                   </p>
                 </div>
@@ -234,6 +297,6 @@ export default async function PublicWikiPage({
           </div>
         </div>
       </section>
-    </div>
+    </article>
   );
 }

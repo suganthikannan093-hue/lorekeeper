@@ -11,8 +11,8 @@ Built for **serialized-fiction authors and tabletop campaign GMs** publishing re
 - **Builder Center Article:** [`docs/BUILDER_CENTER_ARTICLE.md`](docs/BUILDER_CENTER_ARTICLE.md)
 - **AWS Agent Toolkit (`aws-amplify` Skill) Proof:** [`docs/AMPLIFY_SKILL_PROOF.md`](docs/AMPLIFY_SKILL_PROOF.md)
 
-![LoreKeeper PostgreSQL 17 Continuity Diagnostics — CANON-001 & CANON-005](docs/screenshots/demo-prose-diagnostics.png)
-*Live production capture from [`/demo`](https://lorekeeper-un9njv.amplify.app/demo): compiling the Year 405 Ashfield prose draft catches both `CANON-001` (posthumous commander Lord Varyn Solis) and `CANON-005` (Elder Mira breaking the Bloodless Oath) in 36 ms inside PostgreSQL 17 for $0 LLM tokens.*
+![LoreKeeper 10-Second Live Walkthrough — Paste Prose, Catch CANON-001 & CANON-005, Apply Fix & Ghost Exception, Trigger CANON-CUSTOM, Verify Spoiler-Safe RLS Wiki](docs/screenshots/lorekeeper-demo.gif)
+*10-second live production walkthrough from [`/demo`](https://lorekeeper-un9njv.amplify.app/demo) and [`/world/shattered-reach`](https://lorekeeper-un9njv.amplify.app/world/shattered-reach): paste prose with live entity highlights → catch `CANON-001` & `CANON-005` in PostgreSQL 17 ($0 LLM tokens) → apply 1-click fix + **Ghost / Resurrection** Intentional Exception → trigger author-defined `CANON-CUSTOM` rule → verify spoiler-safe public SSR wiki.*
 
 ---
 
@@ -30,10 +30,10 @@ World Anvil, Campfire, spreadsheets, and notes apps store lore passively—they 
 
 ## Visual Walkthrough (Live Production Captures)
 
-| Author-Defined Custom Rules (`CANON-CUSTOM`) & Intentional Exceptions | Spoiler-Safe Public SSR Reader Wiki (PostgreSQL RLS) |
-| :---: | :---: |
-| ![CANON-CUSTOM rule and Ghost Intentional Exception](docs/screenshots/demo-custom-rule-exception.png) | ![Public SSR Wiki filtered by PostgreSQL RLS](docs/screenshots/public-ssr-wiki.png) |
-| *`CANON-CUSTOM` ("Elder Mira cannot enter Ashfield Basin") runs alongside built-in SQL rules, while Varyn's apparition is preserved as an acknowledged **Ghost / Resurrection** exception.* | *[`/world/shattered-reach`](https://lorekeeper-un9njv.amplify.app/world/shattered-reach) serves `is_published = true` canon via the PostgreSQL `anon` role with a **Timeline & Vow Checked** badge and zero leaked drafts.* |
+| PostgreSQL 17 Diagnostics (`CANON-001` & `CANON-005`) | Author-Defined Custom Rules (`CANON-CUSTOM`) & Intentional Exceptions | Spoiler-Safe Public SSR Reader Wiki (PostgreSQL RLS) |
+| :---: | :---: | :---: |
+| ![LoreKeeper PostgreSQL 17 Continuity Diagnostics — CANON-001 & CANON-005](docs/screenshots/demo-prose-diagnostics.png) | ![CANON-CUSTOM rule and Ghost Intentional Exception](docs/screenshots/demo-custom-rule-exception.png) | ![Public SSR Wiki filtered by PostgreSQL RLS](docs/screenshots/public-ssr-wiki.png) |
+| *Compiling the Year 405 Ashfield prose draft catches dead commander Lord Varyn (`CANON-001`) and Elder Mira's Bloodless Oath (`CANON-005`) in 36 ms for $0 LLM tokens.* | *`CANON-CUSTOM` ("Elder Mira cannot enter Ashfield Basin") runs alongside built-in SQL rules, while Varyn's apparition is preserved as an acknowledged **Ghost / Resurrection** exception.* | *[`/world/shattered-reach`](https://lorekeeper-un9njv.amplify.app/world/shattered-reach) serves `is_published = true` canon via the PostgreSQL `anon` role with a **Timeline & Vow Checked** seal and zero leaked drafts.* |
 
 ---
 
