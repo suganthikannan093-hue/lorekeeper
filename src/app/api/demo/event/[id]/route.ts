@@ -9,6 +9,7 @@ import {
 } from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
+import { syncTitleYear } from "@/lib/event-title";
 
 const UpdateDemoEventSchema = z.object({
   year: z.number().int().min(1).max(9999).optional(),
@@ -85,7 +86,16 @@ export async function PATCH(
     }
 
     const updatePayload: Record<string, unknown> = {};
-    if (typeof parsed.data.year === "number") updatePayload.year = parsed.data.year;
+    if (typeof parsed.data.year === "number") {
+      updatePayload.year = parsed.data.year;
+      // Keep a year tag embedded in the draft title (e.g. "(AS 405)") in sync with the edited year
+      const currentTitle = (existing as { title?: unknown }).title;
+      const currentYear = (existing as { year?: unknown }).year;
+      if (typeof currentTitle === "string" && typeof currentYear === "number") {
+        const syncedTitle = syncTitleYear(currentTitle, currentYear, parsed.data.year);
+        if (syncedTitle !== currentTitle) updatePayload.title = syncedTitle;
+      }
+    }
     if (parsed.data.location_id !== undefined) {
       updatePayload.location_id = parsed.data.location_id;
     }

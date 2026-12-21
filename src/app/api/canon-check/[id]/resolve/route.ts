@@ -12,6 +12,7 @@ import {
 } from "@/lib/demo-scenarios";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { fetchWorldBundleById } from "@/lib/world-data";
+import { syncTitleYear } from "@/lib/event-title";
 import type { CanonCheck } from "@/lib/types";
 
 const ResolveSchema = z.object({
@@ -125,9 +126,24 @@ export async function POST(
       const newYear =
         parsed.data.newYear ?? finding.suggested_fix_payload?.new_year;
       if (typeof newYear === "number") {
+        // Keep a year tag embedded in the draft title (e.g. "(AS 405)") in sync with the new year
+        const { data: titleRow } = await admin
+          .from("events")
+          .select("title, year")
+          .eq("id", targetEventId)
+          .maybeSingle();
+        const yearUpdate: { year: number; title?: string } = { year: newYear };
+        if (titleRow && typeof titleRow.title === "string") {
+          const syncedTitle = syncTitleYear(
+            titleRow.title,
+            typeof titleRow.year === "number" ? titleRow.year : null,
+            newYear
+          );
+          if (syncedTitle !== titleRow.title) yearUpdate.title = syncedTitle;
+        }
         const { error: updErr } = await admin
           .from("events")
-          .update({ year: newYear })
+          .update(yearUpdate)
           .eq("id", targetEventId);
         if (updErr) throw new Error(updErr.message);
         appliedSummary = `Moved event to Year ${newYear}`;

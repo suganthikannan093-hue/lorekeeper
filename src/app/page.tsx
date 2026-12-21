@@ -16,7 +16,7 @@ export default function HomePage() {
       <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 lg:pt-16">
         <div className="mx-auto max-w-3xl text-center">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-amber-400/90">
-            AWS Amplify Gen 3 · PostgreSQL 17 + Row-Level Security
+            Continuity Compiler &amp; Spoiler-Safe Wiki for Fiction
           </p>
 
           <h1 className="mt-4 font-serif text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.025em] text-stone-100 leading-[1.06]">
